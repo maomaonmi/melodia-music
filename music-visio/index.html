@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>星星音乐 - 音频可视化</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      background: linear-gradient(135deg, #0a0e27 0%, #1a0a3e 100%);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      color: #fff;
+    }
+    
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100vh;
+    }
+    
+    .controls {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 15px;
+      z-index: 10;
+      background: rgba(10, 14, 39, 0.8);
+      padding: 15px 25px;
+      border-radius: 50px;
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(100, 200, 255, 0.3);
+    }
+    
+    .controls input[type="file"],
+    .controls button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 25px;
+      background: linear-gradient(135deg, #00d4ff, #0099ff);
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+      transition: all 0.3s ease;
+    }
+    
+    .controls button:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 20px rgba(0, 200, 255, 0.6);
+    }
+    
+    .controls input[type="file"]::file-selector-button {
+      padding: 10px 20px;
+      background: linear-gradient(135deg, #00d4ff, #0099ff);
+      color: white;
+      border: none;
+      border-radius: 25px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    
+    .info {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      font-size: 14px;
+      color: #00d4ff;
+      text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+      z-index: 10;
+    }
+    
+    .info h1 {
+      font-size: 24px;
+      margin-bottom: 10px;
+      background: linear-gradient(90deg, #00d4ff, #9d4edd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    
+    /* 设置按钮 */
+    .settings-btn {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      width: 45px;
+      height: 45px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00d4ff, #0099ff);
+      border: none;
+      color: white;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 1000;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .settings-btn:hover {
+      transform: scale(1.1);
+      box-shadow: 0 0 30px rgba(0, 212, 255, 0.6);
+    }
+    
+    .settings-btn.active {
+      background: linear-gradient(135deg, #ff6b6b, #ee5a5a);
+    }
+    
+    /* 侧边栏 */
+    .sidebar {
+      position: fixed;
+      top: 0;
+      right: -350px;
+      width: 350px;
+      height: 100vh;
+      background: rgba(10, 14, 39, 0.95);
+      backdrop-filter: blur(20px);
+      border-left: 1px solid rgba(100, 200, 255, 0.2);
+      z-index: 999;
+      transition: right 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      overflow-y: auto;
+      padding: 80px 20px 30px;
+    }
+    
+    .sidebar.open {
+      right: 0;
+    }
+    
+    .sidebar-title {
+      font-size: 18px;
+      color: #00d4ff;
+      margin-bottom: 25px;
+      text-align: center;
+      font-weight: bold;
+    }
+    
+    /* 控制组 */
+    .control-group {
+      margin-bottom: 25px;
+    }
+    
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+    
+    .control-value {
+      color: #00d4ff;
+      font-weight: bold;
+      min-width: 40px;
+      text-align: right;
+    }
+    
+    /* 滑块样式 */
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      outline: none;
+      -webkit-appearance: none;
+      margin-bottom: 15px;
+    }
+    
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00d4ff, #0099ff);
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+      transition: transform 0.2s;
+    }
+    
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+    
+    /* 颜色选择器 */
+    .color-picker-wrapper {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+    
+    input[type="color"] {
+      width: 50px;
+      height: 30px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      background: transparent;
+    }
+    
+    /* 皮肤选择 */
+    .skin-section {
+      margin-top: 30px;
+    }
+    
+    .skin-title {
+      font-size: 16px;
+      color: #00d4ff;
+      margin-bottom: 15px;
+      text-align: center;
+    }
+    
+    .skin-options {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    
+    .skin-option {
+      height: 50px;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .skin-option:hover {
+      transform: scale(1.02);
+      border-color: rgba(0, 212, 255, 0.5);
+    }
+    
+    .skin-option.active {
+      border-color: #00d4ff;
+      box-shadow: 0 0 15px rgba(0, 212, 255, 0.4);
+    }
+    
+    .skin-option::after {
+      content: '✓';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 20px;
+      color: white;
+      text-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    
+    .skin-option.active::after {
+      opacity: 1;
+    }
+    
+    .skin-1 { background: linear-gradient(90deg, #0a0e27, #1a3a5c, #0a0e27); }
+    .skin-2 { background: linear-gradient(90deg, #1a0a3e, #4a1a6c, #1a0a3e); }
+    .skin-3 { background: linear-gradient(90deg, #2a0a1e, #6a1a3c, #2a0a1e); }
+    .skin-4 { background: linear-gradient(90deg, #0a1a2e, #1a3a5e, #0a1a2e); }
+    .skin-5 { background: linear-gradient(90deg, #1e1a0a, #5c3a1a, #1e1a0a); }
+    
+    /* 遮罩层 */
+    .overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 998;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s ease;
+    }
+    
+    .overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  
+  <div class="info">
+    <h1>🎵 星星音乐</h1>
+    <p>选择音乐享受华丽特效</p>
+  </div>
+  
+  <div class="controls">
+    <input type="file" id="audioFile" accept="audio/*" title="选择音乐文件">
+    <button id="playBtn">▶ 播放</button>
+    <button id="pauseBtn">⏸ 暂停</button>
+    <button id="cameraBtn">🎥 自由视角</button>
+  </div>
+  
+  <!-- 设置按钮 -->
+  <button class="settings-btn" id="settingsBtn" title="高级设置">⚙️</button>
+  
+  <!-- 遮罩层 -->
+  <div class="overlay" id="overlay"></div>
+  
+  <!-- 侧边栏 -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-title">高级选项</div>
+    
+    <!-- 数量 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>数量</span>
+        <span class="control-value" id="particleCountValue">3000</span>
+      </div>
+      <input type="range" id="particleCount" min="500" max="5000" value="3000" step="100">
+    </div>
+    
+    <!-- 子数量 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>子数量</span>
+        <span class="control-value" id="subParticleCountValue">1500</span>
+      </div>
+      <input type="range" id="subParticleCount" min="200" max="3000" value="1500" step="50">
+    </div>
+    
+    <!-- 最大速度 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>最大速度</span>
+        <span class="control-value" id="maxSpeedValue">5.0</span>
+      </div>
+      <input type="range" id="maxSpeed" min="1" max="10" value="5" step="0.1">
+    </div>
+    
+    <!-- 初始速度 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>初始速度</span>
+        <span class="control-value" id="initSpeedValue">2.0</span>
+      </div>
+      <input type="range" id="initSpeed" min="0.5" max="5" value="2" step="0.1">
+    </div>
+    
+    <!-- 颜色 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>颜色</span>
+      </div>
+      <div class="color-picker-wrapper">
+        <input type="color" id="themeColor" value="#00d4ff">
+        <span style="font-size: 12px; color: rgba(255,255,255,0.6);">点击选择主题色</span>
+      </div>
+    </div>
+    
+    <!-- 触发值 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>触发值</span>
+        <span class="control-value" id="triggerValue">128</span>
+      </div>
+      <input type="range" id="triggerThreshold" min="0" max="255" value="128" step="1">
+    </div>
+    
+    <!-- 脉冲环高级设置 -->
+    <div class="control-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(100, 200, 255, 0.1);">
+      <div class="sidebar-title" style="font-size: 14px; margin-bottom: 15px;">脉冲环设置</div>
+      
+      <!-- 脉冲环密度 -->
+      <div class="control-label">
+        <span>脉冲环密度</span>
+        <span class="control-value" id="ringDensityValue">50</span>
+      </div>
+      <input type="range" id="ringDensity" min="10" max="100" value="50" step="1">
+      
+      <!-- 脉冲环强度 -->
+      <div class="control-label">
+        <span>脉冲环强度</span>
+        <span class="control-value" id="ringIntensityValue">1.0</span>
+      </div>
+      <input type="range" id="ringIntensity" min="0.1" max="3" value="1" step="0.1">
+      
+      <!-- 脉冲环紧凑度 -->
+      <div class="control-label">
+        <span>脉冲环紧凑度</span>
+        <span class="control-value" id="ringCompactnessValue">1.0</span>
+      </div>
+      <input type="range" id="ringCompactness" min="0.1" max="3" value="1" step="0.1">
+      
+      <!-- 音乐对比度 -->
+      <div class="control-label">
+        <span>音乐对比度</span>
+        <span class="control-value" id="musicContrastValue">1.0</span>
+      </div>
+      <input type="range" id="musicContrast" min="0.1" max="5" value="1" step="0.1">
+    </div>
+    
+    <!-- 自定义背景图片 -->
+    <div class="control-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(100, 200, 255, 0.1);">
+      <div class="sidebar-title" style="font-size: 14px; margin-bottom: 15px;">自定义背景</div>
+      <div class="control-label">
+        <span>上传背景图片</span>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <input type="file" id="bgImageUpload" accept="image/*" style="
+          width: 100%;
+          padding: 10px;
+          border: 1px solid rgba(100, 200, 255, 0.3);
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.1);
+          color: white;
+          font-size: 12px;
+          cursor: pointer;
+        ">
+      </div>
+      <div class="control-label">
+        <span>背景透明度</span>
+        <span class="control-value" id="bgOpacityValue">0.5</span>
+      </div>
+      <input type="range" id="bgOpacity" min="0" max="1" value="0.5" step="0.05">
+      <div style="margin-top: 10px;">
+        <button id="removeBgBtn" style="
+          width: 100%;
+          padding: 8px;
+          border: 1px solid rgba(255, 100, 100, 0.5);
+          border-radius: 8px;
+          background: rgba(255, 100, 100, 0.2);
+          color: #ff6b6b;
+          font-size: 12px;
+          cursor: pointer;
+          transition: all 0.3s;
+        " onmouseover="this.style.background='rgba(255,100,100,0.4)'" onmouseout="this.style.background='rgba(255,100,100,0.2)'">移除背景图片</button>
+      </div>
+    </div>
+    
+    <!-- WASD键盘控制设置 -->
+    <div class="control-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(100, 200, 255, 0.1);">
+      <div class="sidebar-title" style="font-size: 14px; margin-bottom: 15px;">键盘控制 (WASD)</div>
+      <div style="margin-bottom: 15px; font-size: 11px; color: rgba(255,255,255,0.6); line-height: 1.6;">
+        W/S - 前后移动 | A/D - 左右移动<br>
+        Shift - 加速 | 方向相对于相机视角
+      </div>
+      
+      <!-- 控制开关 -->
+      <button id="wasdToggleBtn" style="
+        width: 100%;
+        padding: 10px;
+        margin-bottom: 15px;
+        border: 1px solid rgba(100, 200, 255, 0.5);
+        border-radius: 8px;
+        background: rgba(100, 200, 255, 0.1);
+        color: rgba(100, 200, 255, 0.7);
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.3s;
+      " onmouseover="this.style.background='rgba(100,200,255,0.2)'" onmouseout="this.style.background='rgba(100,200,255,0.1)'">启用 WASD 控制</button>
+      
+      <!-- 控制灵敏度 -->
+      <div class="control-label">
+        <span>控制灵敏度</span>
+        <span class="control-value" id="controlSensitivityValue">1.0</span>
+      </div>
+      <input type="range" id="controlSensitivity" min="0.1" max="5" value="1" step="0.1">
+      
+      <!-- 加速倍数 -->
+      <div class="control-label">
+        <span>加速倍数</span>
+        <span class="control-value" id="boostMultiplierValue">2.0</span>
+      </div>
+      <input type="range" id="boostMultiplier" min="1.5" max="5" value="2" step="0.1">
+      
+      <!-- 加速度 -->
+      <div class="control-label">
+        <span>加速度</span>
+        <span class="control-value" id="accelerationValue">0.05</span>
+      </div>
+      <input type="range" id="acceleration" min="0.01" max="0.2" value="0.05" step="0.01">
+      
+      <!-- 摩擦力 -->
+      <div class="control-label">
+        <span>摩擦力</span>
+        <span class="control-value" id="frictionValue">0.92</span>
+      </div>
+      <input type="range" id="friction" min="0.8" max="0.99" value="0.92" step="0.01">
+    </div>
+    
+    <!-- 可视皮肤 -->
+    <div class="skin-section">
+      <div class="skin-title">可视皮肤</div>
+      <div class="skin-options">
+        <div class="skin-option skin-1 active" data-skin="1" title="深蓝星空"></div>
+        <div class="skin-option skin-2" data-skin="2" title="紫色星云"></div>
+        <div class="skin-option skin-3" data-skin="3" title="红色银河"></div>
+        <div class="skin-option skin-4" data-skin="4" title="青色宇宙"></div>
+        <div class="skin-option skin-5" data-skin="5" title="金色星辰"></div>
+      </div>
+    </div>
+    
+    <!-- 曝光 -->
+    <div class="control-group" style="margin-top: 25px;">
+      <div class="control-label">
+        <span>曝光</span>
+        <span class="control-value" id="exposureValue">1.0</span>
+      </div>
+      <input type="range" id="exposure" min="0.1" max="3" value="1" step="0.1">
+    </div>
+    
+    <!-- 对比 -->
+    <div class="control-group">
+      <div class="control-label">
+        <span>对比</span>
+        <span class="control-value" id="contrastValue">1.0</span>
+      </div>
+      <input type="range" id="contrast" min="0.1" max="3" value="1" step="0.1">
+    </div>
+  </div>
+
+  <!-- Three.js 核心库 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <!-- 后处理 -->
+  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://unpkg.com/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  
+  <!-- 自定义 GPU 粒子系统 -->
+  <script src="gpu-particles.js"></script>
+  
+  <!-- 主逻辑 -->
+  <script src="visualizer.js"></script>
+</body>
+</html>

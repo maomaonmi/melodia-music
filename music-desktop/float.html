@@ -1,0 +1,2778 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            position: relative;
+        }
+        
+        /* 缩放手柄样式 */
+        .resizer {
+            position: absolute;
+            z-index: 9999;
+            -webkit-app-region: no-drag;
+            /* background: rgba(255, 0, 0, 0.3);  调试时可以取消注释，看手柄位置 */
+        }
+        
+        /* 边框手柄 (6px宽) */
+        .resizer.n { top: 0; left: 6px; right: 6px; height: 6px; cursor: n-resize; }
+        .resizer.s { bottom: 0; left: 6px; right: 6px; height: 6px; cursor: s-resize; }
+        .resizer.e { top: 6px; bottom: 6px; right: 0; width: 6px; cursor: e-resize; }
+        .resizer.w { top: 6px; bottom: 6px; left: 0; width: 6px; cursor: w-resize; }
+        
+        /* 四个角手柄 (12px * 12px) */
+        .resizer.nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nw-resize; }
+        .resizer.ne { top: 0; right: 0; width: 12px; height: 12px; cursor: ne-resize; }
+        .resizer.sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
+        .resizer.se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
+        
+        .float-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* 悬浮球 - 固定在右下角 */
+        .float-ball {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            border: 2px solid white;
+            user-select: none;
+            transition: all 0.3s ease;
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            -webkit-app-region: drag;
+            z-index: 100;
+        }
+        
+        .float-ball:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5);
+        }
+        
+        .float-ball:active {
+            transform: scale(0.95);
+        }
+        
+        .float-ball.recording {
+            animation: pulse 1.2s ease-out infinite;
+            background: linear-gradient(135deg, #ff6b6b 0%, #ee5a5a 100%);
+        }
+        
+        .float-ball.recording .float-icon {
+            animation: rotate 2s linear infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(238, 90, 90, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(238, 90, 90, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(238, 90, 90, 0); }
+        }
+        
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 识别中的文字提示 */
+        .float-ball-text {
+            position: absolute;
+            bottom: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: #667eea;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        .float-ball.recording .float-ball-text {
+            opacity: 1;
+        }
+        
+        .float-icon {
+            width: 28px;
+            height: 28px;
+            fill: white;
+            pointer-events: none;
+            -webkit-app-region: no-drag;
+        }
+        
+        /* 控制面板 - 主内容区域 */
+        .control-panel {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            padding: 15px;
+            margin: 10px;
+            margin-bottom: 90px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .control-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        
+        .control-panel::-webkit-scrollbar-thumb {
+            background: #ddd;
+            border-radius: 2px;
+        }
+        
+        .control-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        
+        .control-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .control-close {
+            width: 24px;
+            height: 24px;
+            border: none;
+            background: #f0f0f0;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            color: #666;
+            transition: all 0.3s;
+        }
+        
+        .control-close:hover {
+            background: #e0e0e0;
+            color: #333;
+        }
+        
+        .control-visualizer {
+            height: 50px;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+        
+        .control-waves {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .control-wave {
+            width: 4px;
+            background: white;
+            border-radius: 2px;
+            animation: wave 1s ease-in-out infinite;
+        }
+        
+        .control-wave:nth-child(1) { height: 15px; animation-delay: 0s; }
+        .control-wave:nth-child(2) { height: 25px; animation-delay: 0.1s; }
+        .control-wave:nth-child(3) { height: 20px; animation-delay: 0.2s; }
+        .control-wave:nth-child(4) { height: 30px; animation-delay: 0.3s; }
+        .control-wave:nth-child(5) { height: 18px; animation-delay: 0.4s; }
+        
+        @keyframes wave {
+            0%, 100% { transform: scaleY(0.5); }
+            50% { transform: scaleY(1); }
+        }
+        
+        .control-status {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            margin-bottom: 12px;
+        }
+        
+        .control-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .control-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        
+        .control-btn-start {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .control-btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .control-btn-pause {
+            background: #f0f0f0;
+            color: #333;
+        }
+        
+        .control-btn-pause:hover {
+            background: #e0e0e0;
+        }
+        
+        .control-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        
+        .control-btn-file {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            margin-top: 10px;
+            width: 100%;
+        }
+        
+        .control-btn-file:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(17, 153, 142, 0.4);
+        }
+        
+        .control-btn-history {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            margin-top: 8px;
+            width: 100%;
+        }
+        
+        .control-btn-history:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(245, 87, 108, 0.4);
+        }
+        
+        .control-btn-lyrics {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            margin-top: 8px;
+            width: 100%;
+        }
+        
+        .control-btn-lyrics:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(79, 172, 254, 0.4);
+        }
+        
+        /* 实时播放控制栏位 */
+        .control-now-playing {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 12px;
+            color: white;
+        }
+        
+        .control-now-playing-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .control-now-playing-cover {
+            width: 40px;
+            height: 40px;
+            border-radius: 6px;
+            object-fit: cover;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .control-now-playing-info {
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .control-now-playing-name {
+            font-size: 12px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .control-now-playing-artist {
+            font-size: 10px;
+            opacity: 0.9;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .control-now-playing-progress {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 2px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .control-now-playing-progress-bar {
+            height: 100%;
+            background: white;
+            border-radius: 2px;
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+        
+        .control-now-playing-controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+        
+        .control-now-playing-btn {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 12px;
+        }
+        
+        .control-now-playing-btn-prev,
+        .control-now-playing-btn-next {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+        
+        .control-now-playing-btn-play {
+            width: 36px;
+            height: 36px;
+            background: white;
+            color: #667eea;
+            font-size: 14px;
+        }
+        
+        .control-now-playing-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .control-now-playing-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .control-now-playing-empty {
+            text-align: center;
+            padding: 15px;
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        /* 播放历史面板 */
+        .history-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 280px;
+            max-height: 400px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 200;
+            overflow: hidden;
+        }
+        
+        .history-panel.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        
+        .history-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .history-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .history-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .history-clear {
+            font-size: 11px;
+            color: #999;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+        
+        .history-clear:hover {
+            color: #f5576c;
+        }
+        
+        .history-close {
+            width: 20px;
+            height: 20px;
+            border: none;
+            background: #f0f0f0;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #666;
+            transition: all 0.3s;
+        }
+        
+        .history-close:hover {
+            background: #e0e0e0;
+            color: #333;
+        }
+        
+        .history-list {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .history-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-bottom: 5px;
+        }
+        
+        .history-item:hover {
+            background: #f5f5f5;
+        }
+        
+        .history-item-cover {
+            width: 40px;
+            height: 40px;
+            border-radius: 6px;
+            object-fit: cover;
+        }
+        
+        .history-item-info {
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .history-item-name {
+            font-size: 12px;
+            font-weight: 500;
+            color: #333;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .history-item-artist {
+            font-size: 11px;
+            color: #999;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .history-empty {
+            text-align: center;
+            padding: 20px;
+            color: #999;
+            font-size: 12px;
+        }
+        
+        /* 结果提示 - 居中显示 */
+        .result-toast {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 260px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 200;
+        }
+        
+        .result-toast.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        
+        .result-cover {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            object-fit: cover;
+            margin: 0 auto 10px;
+            display: block;
+        }
+        
+        .result-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            text-align: center;
+            margin-bottom: 4px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .result-artist {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            margin-bottom: 10px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .result-actions {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .result-btn {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .result-btn-play {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .result-btn-close {
+            background: #f0f0f0;
+            color: #666;
+        }
+        
+        /* 迷你播放器 */
+        .mini-player {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 280px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 200;
+        }
+        
+        .mini-player.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        
+        .mini-player-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+        
+        .mini-player-cover {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+        
+        .mini-player-info {
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .mini-player-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .mini-player-artist {
+            font-size: 12px;
+            color: #999;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-top: 4px;
+        }
+        
+        .mini-player-close {
+            width: 24px;
+            height: 24px;
+            border: none;
+            background: #f0f0f0;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .mini-player-progress {
+            width: 100%;
+            height: 6px;
+            background: #eee;
+            border-radius: 3px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .mini-player-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+        
+        .mini-player-time {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: #999;
+            margin-bottom: 10px;
+        }
+        
+        .mini-player-controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+        
+        .mini-player-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        
+        .mini-player-btn-prev,
+        .mini-player-btn-next {
+            background: #f0f0f0;
+            color: #666;
+        }
+        
+        .mini-player-btn-play {
+            width: 44px;
+            height: 44px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 16px;
+        }
+        
+        .mini-player-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .mini-player-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- 缩放手柄（8个方向） -->
+    <div class="resizer n" data-direction="n"></div>
+    <div class="resizer s" data-direction="s"></div>
+    <div class="resizer e" data-direction="e"></div>
+    <div class="resizer w" data-direction="w"></div>
+    <div class="resizer nw" data-direction="nw"></div>
+    <div class="resizer ne" data-direction="ne"></div>
+    <div class="resizer sw" data-direction="sw"></div>
+    <div class="resizer se" data-direction="se"></div>
+    
+    <div class="float-container">
+        <!-- 悬浮球 -->
+        <div class="float-ball" id="matchBtn" title="听歌识曲/播放器">
+            <svg class="float-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+            </svg>
+            <span class="float-ball-text">识别中...</span>
+        </div>
+        
+        <!-- 控制面板 -->
+        <div class="control-panel" id="controlPanel">
+            <div class="control-header">
+                <span class="control-title">听歌识曲</span>
+                <button class="control-close" id="controlClose">×</button>
+            </div>
+            
+            <!-- 实时播放控制栏位 -->
+            <div class="control-now-playing" id="controlNowPlaying">
+                <div class="control-now-playing-header">
+                    <img class="control-now-playing-cover" id="controlNowPlayingCover" src="" alt="">
+                    <div class="control-now-playing-info">
+                        <div class="control-now-playing-name" id="controlNowPlayingName">未在播放</div>
+                        <div class="control-now-playing-artist" id="controlNowPlayingArtist">-</div>
+                    </div>
+                </div>
+                <div class="control-now-playing-progress" id="controlNowPlayingProgress">
+                    <div class="control-now-playing-progress-bar" id="controlNowPlayingProgressBar"></div>
+                </div>
+                <div class="control-now-playing-controls">
+                    <button class="control-now-playing-btn control-now-playing-btn-prev" id="controlNowPlayingPrev">⏮</button>
+                    <button class="control-now-playing-btn control-now-playing-btn-play" id="controlNowPlayingPlay">▶</button>
+                    <button class="control-now-playing-btn control-now-playing-btn-next" id="controlNowPlayingNext">⏭</button>
+                </div>
+            </div>
+            
+            <div class="control-visualizer" id="controlVisualizer">
+                <div class="control-waves">
+                    <div class="control-wave"></div>
+                    <div class="control-wave"></div>
+                    <div class="control-wave"></div>
+                    <div class="control-wave"></div>
+                    <div class="control-wave"></div>
+                </div>
+            </div>
+            <div class="control-status" id="controlStatus">点击开始识别</div>
+            <div class="control-buttons">
+                <button class="control-btn control-btn-start" id="btnStart">
+                    <span>▶</span> 开始
+                </button>
+                <button class="control-btn control-btn-pause" id="btnPause" disabled>
+                    <span>⏸</span> 暂停
+                </button>
+            </div>
+            <input type="file" id="fileInput" class="file-input" accept="audio/*">
+            <button class="control-btn control-btn-file" id="btnFile">
+                <span>📁</span> 选择文件识别
+            </button>
+            <button class="control-btn control-btn-history" id="btnHistory">
+                <span>📜</span> 播放历史
+            </button>
+            <button class="control-btn control-btn-lyrics" id="btnLyrics">
+                <span>🎵</span> 桌面歌词
+            </button>
+        </div>
+        
+        <!-- 播放历史面板 -->
+        <div class="history-panel" id="historyPanel">
+            <div class="history-header">
+                <span class="history-title">播放历史</span>
+                <div class="history-header-actions">
+                    <span class="history-clear" id="historyClear">清空</span>
+                    <button class="history-close" id="historyCloseBtn">×</button>
+                </div>
+            </div>
+            <div class="history-list" id="historyList">
+                <div class="history-empty">暂无播放记录</div>
+            </div>
+        </div>
+        
+        <!-- 迷你播放器 -->
+        <div class="mini-player" id="miniPlayer">
+            <div class="mini-player-header">
+                <img class="mini-player-cover" id="miniPlayerCover" src="" alt="封面">
+                <div class="mini-player-info">
+                    <div class="mini-player-name" id="miniPlayerName">未播放</div>
+                    <div class="mini-player-artist" id="miniPlayerArtist">-</div>
+                </div>
+                <button class="mini-player-close" id="miniPlayerClose">×</button>
+            </div>
+            <div class="mini-player-progress" id="miniPlayerProgress">
+                <div class="mini-player-progress-bar" id="miniPlayerProgressBar"></div>
+            </div>
+            <div class="mini-player-time">
+                <span id="miniPlayerCurrentTime">0:00</span>
+                <span id="miniPlayerDuration">0:00</span>
+            </div>
+            <div class="mini-player-controls">
+                <button class="mini-player-btn mini-player-btn-prev" id="miniPlayerPrev">⏮</button>
+                <button class="mini-player-btn mini-player-btn-play" id="miniPlayerPlay">▶</button>
+                <button class="mini-player-btn mini-player-btn-next" id="miniPlayerNext">⏭</button>
+            </div>
+        </div>
+        
+        <!-- 结果提示 -->
+        <div class="result-toast" id="resultToast">
+            <img class="result-cover" id="resultCover" src="" alt="封面">
+            <div class="result-name" id="resultName">歌曲名</div>
+            <div class="result-artist" id="resultArtist">歌手</div>
+            <div class="result-actions">
+                <button class="result-btn result-btn-play" id="resultPlay">播放</button>
+                <button class="result-btn result-btn-close" id="resultClose">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+        
+        const matchBtn = document.getElementById('matchBtn');
+        const controlPanel = document.getElementById('controlPanel');
+        const controlClose = document.getElementById('controlClose');
+        const controlStatus = document.getElementById('controlStatus');
+        const controlVisualizer = document.getElementById('controlVisualizer');
+        const btnStart = document.getElementById('btnStart');
+        const btnPause = document.getElementById('btnPause');
+        const btnFile = document.getElementById('btnFile');
+        const fileInput = document.getElementById('fileInput');
+        const btnHistory = document.getElementById('btnHistory');
+        const btnLyrics = document.getElementById('btnLyrics');
+        const historyPanel = document.getElementById('historyPanel');
+        const historyClear = document.getElementById('historyClear');
+        const historyCloseBtn = document.getElementById('historyCloseBtn');
+        const historyList = document.getElementById('historyList');
+        const resultToast = document.getElementById('resultToast');
+        const resultCover = document.getElementById('resultCover');
+        const resultName = document.getElementById('resultName');
+        const resultArtist = document.getElementById('resultArtist');
+        const resultPlay = document.getElementById('resultPlay');
+        const resultClose = document.getElementById('resultClose');
+        
+        // 控制面板播放控制元素
+        const controlNowPlayingCover = document.getElementById('controlNowPlayingCover');
+        const controlNowPlayingName = document.getElementById('controlNowPlayingName');
+        const controlNowPlayingArtist = document.getElementById('controlNowPlayingArtist');
+        const controlNowPlayingProgress = document.getElementById('controlNowPlayingProgress');
+        const controlNowPlayingProgressBar = document.getElementById('controlNowPlayingProgressBar');
+        const controlNowPlayingPrev = document.getElementById('controlNowPlayingPrev');
+        const controlNowPlayingPlay = document.getElementById('controlNowPlayingPlay');
+        const controlNowPlayingNext = document.getElementById('controlNowPlayingNext');
+        
+        // 迷你播放器元素
+        const miniPlayer = document.getElementById('miniPlayer');
+        const miniPlayerCover = document.getElementById('miniPlayerCover');
+        const miniPlayerName = document.getElementById('miniPlayerName');
+        const miniPlayerArtist = document.getElementById('miniPlayerArtist');
+        const miniPlayerClose = document.getElementById('miniPlayerClose');
+        const miniPlayerProgress = document.getElementById('miniPlayerProgress');
+        const miniPlayerProgressBar = document.getElementById('miniPlayerProgressBar');
+        const miniPlayerCurrentTime = document.getElementById('miniPlayerCurrentTime');
+        const miniPlayerDuration = document.getElementById('miniPlayerDuration');
+        const miniPlayerPrev = document.getElementById('miniPlayerPrev');
+        const miniPlayerPlay = document.getElementById('miniPlayerPlay');
+        const miniPlayerNext = document.getElementById('miniPlayerNext');
+        
+        let isRecording = false;
+        let currentSong = null; // 存储当前识别的歌曲信息
+        let isPanelOpen = true; // 默认显示控制面板
+        let isHistoryOpen = false;
+        let isPlayerOpen = false;
+        let isDragging = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        
+        // 音频播放器
+        let audioPlayer = new Audio();
+        let isPlaying = false;
+        let currentPlaylist = [];
+        let currentPlaylistIndex = 0;
+        let progressUpdateInterval = null;
+        
+        // 悬浮球拖动功能
+        matchBtn.addEventListener('mousedown', (e) => {
+            isDragging = false;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            matchBtn.classList.add('dragging');
+        });
+        
+        matchBtn.addEventListener('mousemove', (e) => {
+            if (!matchBtn.classList.contains('dragging')) return;
+            
+            const dx = Math.abs(e.clientX - dragStartX);
+            const dy = Math.abs(e.clientY - dragStartY);
+            
+            if (dx > 5 || dy > 5) {
+                isDragging = true;
+            }
+        });
+        
+        matchBtn.addEventListener('mouseup', (e) => {
+            matchBtn.classList.remove('dragging');
+            
+            if (!isDragging) {
+                // 不是拖动，是点击
+                if (isRecording) {
+                    // 如果正在识别，则停止
+                    stopRecording();
+                    ipcRenderer.send('stop-match');
+                } else if (!isPanelOpen) {
+                    // 如果面板未显示，则显示面板
+                    showControlPanel();
+                } else {
+                    // 开始识别
+                    startRecording();
+                    ipcRenderer.send('start-match');
+                }
+            }
+            
+            isDragging = false;
+        });
+        
+        matchBtn.addEventListener('mouseleave', () => {
+            matchBtn.classList.remove('dragging');
+            isDragging = false;
+        });
+        
+        // 关闭控制面板（隐藏面板，保留悬浮球）
+        controlClose.addEventListener('click', () => {
+            hideControlPanel();
+        });
+        
+        // 切换控制面板显示状态
+        function toggleControlPanel() {
+            if (isPanelOpen) {
+                hideControlPanel();
+            } else {
+                showControlPanel();
+            }
+        }
+        
+        // 显示控制面板
+        function showControlPanel() {
+            isPanelOpen = true;
+            controlPanel.style.display = 'flex';
+            // 隐藏弹窗
+            resultToast.classList.remove('active');
+            miniPlayer.classList.remove('active');
+            historyPanel.classList.remove('active');
+            isPlayerOpen = false;
+            isHistoryOpen = false;
+        }
+        
+        // 隐藏控制面板
+        function hideControlPanel() {
+            isPanelOpen = false;
+            controlPanel.style.display = 'none';
+            
+            // 调整窗口大小为悬浮球大小，避免占位问题
+            if (typeof require !== 'undefined') {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.send('resize-float-window', 80, 80);
+            }
+        }
+        
+        // 显示控制面板
+        function showControlPanel() {
+            isPanelOpen = true;
+            controlPanel.style.display = 'flex';
+            
+            // 恢复窗口大小
+            if (typeof require !== 'undefined') {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.send('resize-float-window', 320, 500);
+            }
+            
+            // 隐藏弹窗
+            resultToast.classList.remove('active');
+            miniPlayer.classList.remove('active');
+            historyPanel.classList.remove('active');
+            isPlayerOpen = false;
+            isHistoryOpen = false;
+        }
+        
+        // ==================== 播放历史功能 ====================
+        const HISTORY_KEY = 'music_play_history';
+        const MAX_HISTORY = 20;
+        
+        // 获取播放历史
+        function getPlayHistory() {
+            try {
+                const history = localStorage.getItem(HISTORY_KEY);
+                return history ? JSON.parse(history) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        
+        // 保存播放历史
+        function savePlayHistory(history) {
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            } catch (e) {
+                console.error('保存播放历史失败:', e);
+            }
+        }
+        
+        // 添加到播放历史
+        function addToHistory(song) {
+            if (!song || !song.id) return;
+            
+            let history = getPlayHistory();
+            
+            // 移除重复项
+            history = history.filter(item => item.id !== song.id);
+            
+            // 添加到开头
+            history.unshift({
+                id: song.id,
+                name: song.name,
+                artist: song.artist,
+                cover: song.cover,
+                time: new Date().toISOString()
+            });
+            
+            // 限制数量
+            if (history.length > MAX_HISTORY) {
+                history = history.slice(0, MAX_HISTORY);
+            }
+            
+            savePlayHistory(history);
+        }
+        
+        // 清空播放历史
+        function clearHistory() {
+            localStorage.removeItem(HISTORY_KEY);
+            renderHistory();
+        }
+        
+        // ==================== 迷你播放器功能 ====================
+        
+        // 格式化时间
+        function formatTime(seconds) {
+            if (isNaN(seconds)) return '0:00';
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        // 显示迷你播放器
+        function showMiniPlayer() {
+            isPlayerOpen = true;
+            miniPlayer.classList.add('active');
+            // 隐藏其他弹窗面板
+            historyPanel.classList.remove('active');
+            isHistoryOpen = false;
+            resultToast.classList.remove('active');
+        }
+        
+        // 隐藏迷你播放器
+        function hideMiniPlayer() {
+            isPlayerOpen = false;
+            miniPlayer.classList.remove('active');
+        }
+        
+        // 更新播放器UI
+        function updatePlayerUI(song) {
+            miniPlayerCover.src = song.cover || '';
+            miniPlayerName.textContent = song.name || '未知歌曲';
+            miniPlayerArtist.textContent = song.artist || '未知歌手';
+        }
+        
+        // 更新进度条
+        function updateProgress() {
+            if (audioPlayer.duration) {
+                const progress = (audioPlayer.currentTime / audioPlayer.duration) * 100;
+                miniPlayerProgressBar.style.width = progress + '%';
+                miniPlayerCurrentTime.textContent = formatTime(audioPlayer.currentTime);
+                miniPlayerDuration.textContent = formatTime(audioPlayer.duration);
+                
+                // 同步更新控制面板的进度条
+                controlNowPlayingProgressBar.style.width = progress + '%';
+            }
+        }
+        
+        // 更新控制面板播放UI
+        function updateControlNowPlayingUI() {
+            if (currentSong) {
+                controlNowPlayingCover.src = currentSong.cover || '';
+                controlNowPlayingName.textContent = currentSong.name || '未知歌曲';
+                controlNowPlayingArtist.textContent = currentSong.artist || '未知歌手';
+                controlNowPlayingPlay.textContent = isPlaying ? '⏸' : '▶';
+            } else {
+                controlNowPlayingCover.src = '';
+                controlNowPlayingName.textContent = '未在播放';
+                controlNowPlayingArtist.textContent = '-';
+                controlNowPlayingPlay.textContent = '▶';
+            }
+        }
+        
+        // 播放歌曲
+        async function playSongInFloat(song) {
+            if (!song || !song.id) {
+                console.error('[Player] 歌曲信息不完整', song);
+                return;
+            }
+            
+            console.log('[Player] 开始播放歌曲:', song.id, song.name);
+            
+            try {
+                // 显示播放器并更新UI（提前显示加载状态）
+                updatePlayerUI(song);
+                showMiniPlayer();
+                miniPlayerName.textContent = (song.name || '未知歌曲') + ' (加载中...)';
+                
+                // 获取歌曲URL
+                const apiUrl = `http://localhost:8083/api/netease/song/url?id=${song.id}`;
+                console.log('[Player] 请求URL:', apiUrl);
+                
+                const response = await fetch(apiUrl);
+                const data = await response.json();
+                
+                console.log('[Player] API响应:', JSON.stringify(data, null, 2));
+                
+                // 检查响应结构 - 可能是 data.data 或直接的 data
+                let songList = null;
+                if (data.code === 200) {
+                    if (data.data && Array.isArray(data.data)) {
+                        songList = data.data;
+                    } else if (data.data && data.data.data && Array.isArray(data.data.data)) {
+                        songList = data.data.data;
+                    }
+                }
+                
+                if (songList && songList.length > 0) {
+                    const songData = songList[0];
+                    const songUrl = songData.url;
+                    
+                    if (!songUrl) {
+                        console.error('[Player] 歌曲URL为空');
+                        miniPlayerName.textContent = (song.name || '未知歌曲') + ' (无法播放)';
+                        return;
+                    }
+                    
+                    console.log('[Player] 获取到URL:', songUrl);
+                    
+                    // 停止当前播放
+                    audioPlayer.pause();
+                    audioPlayer.currentTime = 0;
+                    
+                    // 设置音频源
+                    audioPlayer.src = songUrl;
+                    audioPlayer.load();
+                    
+                    console.log('[Player] 音频源已设置，准备播放');
+                    
+                    // 播放
+                    await audioPlayer.play();
+                    isPlaying = true;
+                    miniPlayerPlay.textContent = '⏸';
+                    miniPlayerName.textContent = song.name || '未知歌曲';
+                    
+                    console.log('[Player] 播放成功');
+                    
+                    // 设置当前歌曲并更新控制面板UI
+                    currentSong = song;
+                    updateControlNowPlayingUI();
+                    
+                    // 添加到历史
+                    addToHistory(song);
+                    
+                    // 设置当前播放列表
+                    const history = getPlayHistory();
+                    currentPlaylist = history;
+                    currentPlaylistIndex = currentPlaylist.findIndex(s => s.id == song.id);
+                    
+                    // 开始更新进度
+                    if (progressUpdateInterval) {
+                        clearInterval(progressUpdateInterval);
+                    }
+                    progressUpdateInterval = setInterval(updateProgress, 1000);
+                    
+                    // 获取歌词并同步到主窗口
+                    fetchAndSyncLyrics(song.id);
+                } else {
+                    console.error('[Player] 获取歌曲URL失败:', data);
+                    miniPlayerName.textContent = (song.name || '未知歌曲') + ' (获取失败)';
+                }
+            } catch (err) {
+                console.error('[Player] 播放失败:', err);
+                miniPlayerName.textContent = (song.name || '未知歌曲') + ' (播放失败)';
+            }
+        }
+        
+        // 获取歌词并同步到主窗口
+        async function fetchAndSyncLyrics(songId) {
+            console.log('[Player] 开始获取歌词:', songId);
+            try {
+                const response = await fetch(`http://localhost:8083/api/netease/lyric?id=${songId}`);
+                const data = await response.json();
+                
+                console.log('[Player] 歌词API响应:', JSON.stringify(data, null, 2));
+                
+                // 检查多种可能的歌词格式
+                let lyricText = null;
+                
+                if (data.code === 200) {
+                    if (data.data) {
+                        // 格式1: data.data.lrc.lyric
+                        if (data.data.lrc && data.data.lrc.lyric) {
+                            lyricText = data.data.lrc.lyric;
+                            console.log('[Player] 找到歌词格式1 (lrc)');
+                        }
+                        // 格式2: data.data.lyric
+                        else if (data.data.lyric) {
+                            lyricText = data.data.lyric;
+                            console.log('[Player] 找到歌词格式2 (直接lyric)');
+                        }
+                        // 格式3: data.data.lrc (字符串)
+                        else if (typeof data.data.lrc === 'string') {
+                            lyricText = data.data.lrc;
+                            console.log('[Player] 找到歌词格式3 (lrc字符串)');
+                        }
+                    }
+                    // 格式4: 直接返回歌词
+                    else if (data.lrc && data.lrc.lyric) {
+                        lyricText = data.lrc.lyric;
+                        console.log('[Player] 找到歌词格式4 (直接lrc)');
+                    }
+                }
+                
+                if (lyricText && lyricText.trim().length > 0) {
+                    console.log('[Player] 歌词获取成功，长度:', lyricText.length);
+                    
+                    // 解析歌词
+                    const parsedLyrics = parseLyrics(lyricText);
+                    console.log('[Player] 解析后歌词行数:', parsedLyrics.length);
+                    
+                    if (parsedLyrics.length > 0) {
+                        // 同步到主窗口
+                        syncLyricsToMainWindow(parsedLyrics);
+                    } else {
+                        console.log('[Player] 歌词解析后为空');
+                    }
+                } else {
+                    console.log('[Player] 歌曲没有歌词或歌词为空');
+                }
+            } catch (err) {
+                console.error('[Player] 获取歌词失败:', err);
+            }
+        }
+        
+        // 解析 LRC 格式歌词
+        function parseLyrics(lyricText) {
+            const lines = [];
+            const lyricRegex = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.+)/g;
+            let match;
+            
+            while ((match = lyricRegex.exec(lyricText)) !== null) {
+                const minutes = parseInt(match[1]);
+                const seconds = parseInt(match[2]);
+                const milliseconds = match[3].length === 2 ? parseInt(match[3]) * 10 : parseInt(match[3]);
+                const time = minutes * 60 * 1000 + seconds * 1000 + milliseconds;
+                const text = match[4].trim();
+                
+                if (text) {
+                    lines.push({ time, text });
+                }
+            }
+            
+            lines.sort((a, b) => a.time - b.time);
+            return lines;
+        }
+        
+        // 同步歌词到主窗口
+        function syncLyricsToMainWindow(lyrics) {
+            console.log('[Player] 同步歌词到主窗口，行数:', lyrics.length);
+            
+            // 转换为 LRC 格式
+            const lrcText = lyrics.map(line => {
+                const minutes = Math.floor(line.time / 60000);
+                const seconds = Math.floor((line.time % 60000) / 1000);
+                const milliseconds = Math.floor((line.time % 1000) / 10);
+                const timeStr = '[' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0') + '.' + String(milliseconds).padStart(2, '0') + ']';
+                return timeStr + line.text;
+            }).join('\n');
+            
+            // 发送到主窗口
+            ipcRenderer.send('float-window-lyrics', {
+                lyrics: lrcText,
+                currentTime: audioPlayer.currentTime || 0
+            });
+            
+            console.log('[Player] 歌词已发送到主窗口');
+            
+            // 开始定时同步播放时间
+            startLyricsSync();
+        }
+        
+        // 歌词同步定时器
+        let lyricsSyncInterval = null;
+        
+        // 开始歌词同步
+        function startLyricsSync() {
+            // 清除旧的定时器
+            if (lyricsSyncInterval) {
+                clearInterval(lyricsSyncInterval);
+            }
+            
+            // 每 500ms 同步一次播放时间
+            lyricsSyncInterval = setInterval(() => {
+                if (isPlaying && audioPlayer.currentTime > 0) {
+                    ipcRenderer.send('float-window-lyrics-time', {
+                        currentTime: audioPlayer.currentTime
+                    });
+                }
+            }, 500);
+            
+            console.log('[Player] 开始歌词时间同步');
+        }
+        
+        // 停止歌词同步
+        function stopLyricsSync() {
+            if (lyricsSyncInterval) {
+                clearInterval(lyricsSyncInterval);
+                lyricsSyncInterval = null;
+                console.log('[Player] 停止歌词时间同步');
+            }
+        }
+        
+        // 播放/暂停切换
+        function togglePlay() {
+            if (!audioPlayer.src) return;
+            
+            if (isPlaying) {
+                audioPlayer.pause();
+                isPlaying = false;
+                miniPlayerPlay.textContent = '▶';
+                controlNowPlayingPlay.textContent = '▶';
+            } else {
+                audioPlayer.play();
+                isPlaying = true;
+                miniPlayerPlay.textContent = '⏸';
+                controlNowPlayingPlay.textContent = '⏸';
+            }
+        }
+        
+        // 播放上一首
+        function playPrev() {
+            if (currentPlaylist.length === 0) return;
+            
+            currentPlaylistIndex--;
+            if (currentPlaylistIndex < 0) {
+                currentPlaylistIndex = currentPlaylist.length - 1;
+            }
+            
+            const song = currentPlaylist[currentPlaylistIndex];
+            if (song) {
+                playSongInFloat(song);
+            }
+        }
+        
+        // 播放下一首
+        function playNext() {
+            if (currentPlaylist.length === 0) return;
+            
+            currentPlaylistIndex++;
+            if (currentPlaylistIndex >= currentPlaylist.length) {
+                currentPlaylistIndex = 0;
+            }
+            
+            const song = currentPlaylist[currentPlaylistIndex];
+            if (song) {
+                playSongInFloat(song);
+            }
+        }
+        
+        // 绑定播放器事件
+        miniPlayerPlay.addEventListener('click', togglePlay);
+        miniPlayerPrev.addEventListener('click', playPrev);
+        miniPlayerNext.addEventListener('click', playNext);
+        miniPlayerClose.addEventListener('click', hideMiniPlayer);
+        
+        // 进度条点击跳转
+        miniPlayerProgress.addEventListener('click', (e) => {
+            if (!audioPlayer.duration) return;
+            
+            const rect = miniPlayerProgress.getBoundingClientRect();
+            const percent = (e.clientX - rect.left) / rect.width;
+            audioPlayer.currentTime = percent * audioPlayer.duration;
+            updateProgress();
+        });
+        
+        // 音频事件监听
+        audioPlayer.addEventListener('ended', () => {
+            // 播放下一首
+            playNext();
+        });
+        
+        audioPlayer.addEventListener('error', (e) => {
+            console.error('音频播放错误:', e);
+            isPlaying = false;
+            miniPlayerPlay.textContent = '▶';
+            controlNowPlayingPlay.textContent = '▶';
+        });
+        
+        // 控制面板播放控制事件绑定
+        controlNowPlayingPlay.addEventListener('click', togglePlay);
+        controlNowPlayingPrev.addEventListener('click', playPrev);
+        controlNowPlayingNext.addEventListener('click', playNext);
+        
+        // 控制面板进度条点击跳转
+        controlNowPlayingProgress.addEventListener('click', (e) => {
+            if (!audioPlayer.duration) return;
+            
+            const rect = controlNowPlayingProgress.getBoundingClientRect();
+            const percent = (e.clientX - rect.left) / rect.width;
+            audioPlayer.currentTime = percent * audioPlayer.duration;
+            updateProgress();
+        });
+        
+        // 渲染播放历史
+        function renderHistory() {
+            const history = getPlayHistory();
+            
+            if (history.length === 0) {
+                historyList.innerHTML = '<div class="history-empty">暂无播放记录</div>';
+                return;
+            }
+            
+            let html = '';
+            history.forEach(song => {
+                html += `
+                    <div class="history-item" data-id="${song.id}">
+                        <img class="history-item-cover" src="${song.cover || ''}" alt="">
+                        <div class="history-item-info">
+                            <div class="history-item-name">${song.name || '未知歌曲'}</div>
+                            <div class="history-item-artist">${song.artist || '未知歌手'}</div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            historyList.innerHTML = html;
+            
+            // 绑定点击事件
+            historyList.querySelectorAll('.history-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const id = item.dataset.id;
+                    const song = history.find(s => s.id == id);
+                    if (song) {
+                        // 使用悬浮窗内的播放器播放
+                        playSongInFloat(song);
+                        hideHistoryPanel();
+                    }
+                });
+            });
+        }
+        
+        // 显示播放历史面板
+        function showHistoryPanel() {
+            isHistoryOpen = true;
+            renderHistory();
+            historyPanel.classList.add('active');
+            // 隐藏其他弹窗
+            miniPlayer.classList.remove('active');
+            isPlayerOpen = false;
+            resultToast.classList.remove('active');
+        }
+        
+        // 隐藏播放历史面板
+        function hideHistoryPanel() {
+            isHistoryOpen = false;
+            historyPanel.classList.remove('active');
+        }
+        
+        // 播放历史按钮点击
+        btnHistory.addEventListener('click', () => {
+            if (isHistoryOpen) {
+                hideHistoryPanel();
+            } else {
+                showHistoryPanel();
+            }
+        });
+        
+        // 清空历史按钮点击
+        historyClear.addEventListener('click', () => {
+            clearHistory();
+        });
+        
+        // 关闭历史按钮点击
+        historyCloseBtn.addEventListener('click', () => {
+            hideHistoryPanel();
+        });
+        
+        // 桌面歌词按钮点击
+        btnLyrics.addEventListener('click', () => {
+            ipcRenderer.send('toggle-lyrics-window');
+        });
+        
+        // 开始录音
+        function startRecording() {
+            if (isRecording) return;
+            
+            isRecording = true;
+            matchBtn.classList.add('recording');
+            btnStart.disabled = true;
+            btnPause.disabled = false;
+            controlStatus.textContent = '正在聆听... (建议录制副歌部分)';
+            controlVisualizer.style.opacity = '1';
+        }
+        
+        // 停止录音
+        function stopRecording() {
+            isRecording = false;
+            matchBtn.classList.remove('recording');
+            btnStart.disabled = false;
+            btnPause.disabled = true;
+            controlStatus.textContent = '点击开始识别';
+            controlVisualizer.style.opacity = '0.5';
+        }
+        
+        // 按钮事件绑定
+        btnStart.addEventListener('click', () => {
+            startRecording();
+            ipcRenderer.send('start-match');
+        });
+        
+        btnPause.addEventListener('click', () => {
+            stopRecording();
+            ipcRenderer.send('stop-match');
+        });
+        
+        // 显示结果
+        function showResult(song) {
+            stopRecording();
+
+            // 保存当前歌曲信息
+            currentSong = song;
+
+            resultCover.src = song.cover || '';
+            resultName.textContent = song.name || '未知歌曲';
+            resultArtist.textContent = song.artist || '未知歌手';
+            resultToast.classList.add('active');
+
+            // 隐藏其他弹窗
+            miniPlayer.classList.remove('active');
+            isPlayerOpen = false;
+            historyPanel.classList.remove('active');
+            isHistoryOpen = false;
+
+            // 【重要】保存到 localStorage 用于相似度匹配
+            // 注意：这里我们没有指纹，所以用歌曲ID作为唯一标识
+            saveToRecentSongs(song);
+
+            // 5秒后自动关闭结果
+            setTimeout(() => {
+                resultToast.classList.remove('active');
+            }, 5000);
+        }
+
+        /**
+         * 保存歌曲到最近识别列表（用于相似度匹配）
+         */
+        function saveToRecentSongs(song, fpFeature = null) {
+            try {
+                const recentSongs = JSON.parse(localStorage.getItem('recentRecognizedSongs') || '[]');
+
+                // 检查是否已存在
+                const exists = recentSongs.some(s => s.id === song.id);
+                if (!exists) {
+                    recentSongs.push({
+                        id: song.id,
+                        title: song.name,
+                        artist: song.artist,
+                        cover: song.cover,
+                        fpFeature: fpFeature, // 可选的指纹信息
+                        timestamp: Date.now()
+                    });
+
+                    // 只保留最近20首
+                    if (recentSongs.length > 20) {
+                        recentSongs.shift();
+                    }
+
+                    localStorage.setItem('recentRecognizedSongs', JSON.stringify(recentSongs));
+                    console.log('[Float] 歌曲已保存到最近识别列表:', song.name, fpFeature ? '(含指纹)' : '(无指纹)');
+                }
+            } catch (err) {
+                console.error('[Float] 保存到最近识别列表失败:', err);
+            }
+        }
+
+        /**
+         * 【调试】添加测试数据到 localStorage
+         */
+        function addTestData() {
+            const testSongs = [
+                {
+                    id: 418602088,
+                    title: 'Nevada',
+                    artist: 'Vicetone/Cozi Zuehlsdorff',
+                    cover: 'http://p2.music.126.net/X_Ukd1BhXdDwsz4NqrisNA==/109951163640412456.jpg',
+                    // 模拟指纹特征（实际应该是真实的指纹前200字符）
+                    fpFeature: 'lYpTW4hA/gExPH3qGOAH2COoijb4Dl5itik4MjFpGyew2iI39K9s4EHzjK+eFhujL6PMr7v3oJh/qYHlojhSpnzCZ/jKXQ7OwzZXybNTPeQoX1aHBdJ2SxUtsWxdH5pEo5nKH7yFJgtrOaXhixxUwW',
+                    timestamp: Date.now()
+                }
+            ];
+
+            localStorage.setItem('recentRecognizedSongs', JSON.stringify(testSongs));
+            console.log('[Float] 测试数据已添加:', testSongs);
+            alert('测试数据已添加！请重新启动流式识别。');
+        }
+
+        // 【调试】在控制台输入 addTestData() 添加测试数据
+        window.addTestData = addTestData;
+
+        /**
+         * 【调试】保存当前生成的指纹到指定歌曲
+         * 用法：在流式识别后，在控制台输入 saveCurrentFP(418602088, 'Nevada', 'Vicetone/Cozi Zuehlsdorff', 'http://p2.music.126.net/X_Ukd1BhXdDwsz4NqrisNA==/109951163640412456.jpg')
+         */
+        function saveCurrentFP(songId, title, artist, cover) {
+            try {
+                const fp = window.lastGeneratedFP;
+                if (!fp) {
+                    console.error('[Float] 没有可用的指纹，请先进行一次流式识别');
+                    alert('没有可用的指纹，请先进行一次流式识别');
+                    return;
+                }
+
+                const recentSongs = JSON.parse(localStorage.getItem('recentRecognizedSongs') || '[]');
+
+                // 检查是否已存在
+                const existsIndex = recentSongs.findIndex(s => s.id === songId);
+                if (existsIndex >= 0) {
+                    // 更新已有记录
+                    recentSongs[existsIndex].fpFeature = fp.substring(0, 200);
+                    recentSongs[existsIndex].timestamp = Date.now();
+                    console.log('[Float] 已更新歌曲指纹:', title);
+                } else {
+                    // 添加新记录
+                    recentSongs.push({
+                        id: songId,
+                        title: title,
+                        artist: artist,
+                        cover: cover,
+                        fpFeature: fp.substring(0, 200),
+                        timestamp: Date.now()
+                    });
+                    console.log('[Float] 已保存新歌曲指纹:', title);
+                }
+
+                // 只保留最近20首
+                if (recentSongs.length > 20) {
+                    recentSongs.shift();
+                }
+
+                localStorage.setItem('recentRecognizedSongs', JSON.stringify(recentSongs));
+                alert(`指纹已保存到歌曲: ${title}\n下次识别同一首歌时将命中缓存！`);
+            } catch (err) {
+                console.error('[Float] 保存指纹失败:', err);
+            }
+        }
+
+        // 【调试】在控制台输入 saveCurrentFP(...) 保存当前指纹
+        window.saveCurrentFP = saveCurrentFP;
+        
+        // 文件识别按钮点击
+        btnFile.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // 文件选择处理
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            controlStatus.textContent = '正在识别文件...';
+            btnFile.disabled = true;
+            
+            try {
+                // 读取文件为 ArrayBuffer
+                const arrayBuffer = await file.arrayBuffer();
+                
+                // 转换为 Base64
+                const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
+                
+                // 发送文件数据给主进程
+                ipcRenderer.send('file-match', {
+                    name: file.name,
+                    type: file.type,
+                    data: base64
+                });
+            } catch (err) {
+                console.error('文件读取失败:', err);
+                controlStatus.textContent = '文件读取失败';
+                btnFile.disabled = false;
+            }
+            
+            // 清空 input 以便可以再次选择同一文件
+            fileInput.value = '';
+        });
+        
+        // 播放按钮 - 使用悬浮窗内的播放器
+        resultPlay.addEventListener('click', () => {
+            if (currentSong) {
+                // 使用悬浮窗内的播放器播放
+                playSongInFloat(currentSong);
+            }
+            resultToast.classList.remove('active');
+        });
+        
+        // 关闭结果
+        resultClose.addEventListener('click', () => {
+            resultToast.classList.remove('active');
+        });
+        
+        // 监听来自主窗口的消息
+        ipcRenderer.on('match-started', () => {
+            isRecording = true;
+            matchBtn.classList.add('recording');
+            btnStart.disabled = true;
+            btnPause.disabled = false;
+            controlStatus.textContent = '正在聆听...';
+        });
+        
+        ipcRenderer.on('match-completed', (event, song) => {
+            showResult(song);
+        });
+        
+        ipcRenderer.on('match-failed', () => {
+            stopRecording();
+            controlStatus.textContent = '未能识别，请重试';
+        });
+        
+        // 监听识曲完成/停止（来自主窗口）
+        ipcRenderer.on('match-finished', () => {
+            stopRecording();
+        });
+        
+        // 防止右键菜单
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+        
+        // ==================== 窗口缩放功能 ====================
+        let isResizing = false;
+        
+        // 监听所有缩放手柄
+        document.querySelectorAll('.resizer').forEach(resizer => {
+            resizer.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const direction = resizer.getAttribute('data-direction');
+                console.log('[Resize] 开始缩放:', direction);
+                isResizing = true;
+                
+                // 通知主进程开始缩放
+                ipcRenderer.send('start-resize', direction);
+            });
+        });
+        
+        // 监听鼠标释放来停止缩放
+        document.addEventListener('mouseup', () => {
+            if (isResizing) {
+                console.log('[Resize] 停止缩放');
+                isResizing = false;
+                ipcRenderer.send('stop-resize');
+            }
+        });
+        
+        // 初始化：控制面板默认显示
+        controlPanel.style.display = 'flex';
+        
+        // ==================== 流式音频识别系统 ====================
+        
+        /**
+         * 流式音频识别器 - 使用滑动窗口实现真正的流式处理
+         */
+        class StreamingAudioRecognizer {
+            constructor(options = {}) {
+                // 配置参数
+                this.windowSize = options.windowSize || 6;        // 滑动窗口大小（秒）- 默认6秒
+                this.slideInterval = options.slideInterval || 1;  // 滑动间隔（秒）
+                this.sampleRate = options.sampleRate || 16000;    // 采样率
+                this.checkInterval = options.checkInterval || 1000; // 检查间隔（毫秒）
+
+                // 【优化】明确的检查点序列
+                this.checkPoints = options.checkPoints || [6, 9, 12]; // 默认6秒、9秒、12秒
+                this.currentCheckPointIndex = 0;
+                this.startTime = 0; // 记录开始时间
+
+                // 音频上下文
+                this.audioContext = null;
+                this.mediaStream = null;
+                this.sourceNode = null;
+                this.processorNode = null;
+
+                // 增益节点（用于信号放大）
+                this.gainNode = null;
+
+                // 环形缓冲区 - 存储最近音频
+                this.audioBuffer = new RingBuffer(this.sampleRate * this.windowSize * 2); // 16-bit samples
+
+                // 状态
+                this.isRecording = false;
+                this.isRecognizing = false;
+                this.lastCheckTime = 0;
+                this.recognitionCount = 0;
+                this.recognizedSongId = null;  // 方案C：防抖机制，记录已识别的歌曲ID
+
+                // 回调函数
+                this.onProgress = options.onProgress || (() => {});
+                this.onResult = options.onResult || (() => {});
+                this.onError = options.onError || (() => {});
+
+                // Redis缓存（通过主进程通信）
+                this.useCache = options.useCache !== false;
+                this.cachePrefix = 'audio:fingerprint:';
+            }
+            
+            /**
+             * 开始录音和识别
+             */
+            async start() {
+                if (this.isRecording) {
+                    console.log('[StreamingRecognizer] 已经在录音中');
+                    return;
+                }
+                
+                try {
+                    console.log('[StreamingRecognizer] 启动流式识别...');
+                    
+                    // 1. 初始化音频上下文
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                        sampleRate: this.sampleRate
+                    });
+                    
+                    // 2. 获取麦克风权限
+                    this.mediaStream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false,
+                            sampleRate: this.sampleRate
+                        }
+                    });
+                    
+                    // 3. 创建音频源
+                    this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
+
+                    // 【优化】4. 创建增益节点（信号放大2倍）
+                    this.gainNode = this.audioContext.createGain();
+                    this.gainNode.gain.value = 2.0; // 放大一倍信号
+
+                    // 5. 创建脚本处理器（用于获取原始音频数据）
+                    const bufferSize = 4096;
+                    this.processorNode = this.audioContext.createScriptProcessor(bufferSize, 1, 1);
+
+                    // 6. 处理音频数据
+                    this.processorNode.onaudioprocess = (e) => {
+                        if (!this.isRecording) return;
+
+                        const inputData = e.inputBuffer.getChannelData(0);
+
+                        // 转换为16位整数并添加到缓冲区
+                        const int16Data = this.float32ToInt16(inputData);
+                        this.audioBuffer.push(int16Data);
+
+                        // 检查是否需要进行识别
+                        this.checkAndRecognize();
+                    };
+
+                    // 7. 连接音频节点：source -> gain -> processor -> destination
+                    this.sourceNode.connect(this.gainNode);
+                    this.gainNode.connect(this.processorNode);
+                    this.processorNode.connect(this.audioContext.destination);
+                    
+                    this.isRecording = true;
+                    this.lastCheckTime = Date.now();
+                    this.recognitionCount = 0;
+                    this.currentCheckPointIndex = 0; // 【优化】重置检查点索引
+                    this.startTime = Date.now(); // 记录开始时间
+
+                    console.log('[StreamingRecognizer] 流式识别已启动，检查点:', this.checkPoints);
+                    this.onProgress({ status: 'started', message: '开始聆听...' });
+                    
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 启动失败:', err);
+                    this.onError({ error: err.message });
+                    throw err;
+                }
+            }
+            
+            /**
+             * 停止录音
+             */
+            stop() {
+                console.log('[StreamingRecognizer] 停止流式识别');
+                
+                this.isRecording = false;
+                
+                // 清理资源
+                if (this.processorNode) {
+                    this.processorNode.disconnect();
+                    this.processorNode = null;
+                }
+
+                if (this.gainNode) {
+                    this.gainNode.disconnect();
+                    this.gainNode = null;
+                }
+
+                if (this.sourceNode) {
+                    this.sourceNode.disconnect();
+                    this.sourceNode = null;
+                }
+                
+                if (this.mediaStream) {
+                    this.mediaStream.getTracks().forEach(track => track.stop());
+                    this.mediaStream = null;
+                }
+                
+                if (this.audioContext) {
+                    this.audioContext.close();
+                    this.audioContext = null;
+                }
+                
+                // 清空缓冲区
+                this.audioBuffer.clear();
+                
+                // 重置识别状态
+                this.recognizedSongId = null;
+                this.recognitionCount = 0;
+                
+                this.onProgress({ status: 'stopped', message: '识别已停止' });
+            }
+            
+            /**
+             * 检查是否需要进行识别
+             * 【优化】使用检查点序列，只在特定时间点进行识别
+             */
+            async checkAndRecognize() {
+                const now = Date.now();
+
+                // 按照间隔检查
+                if (now - this.lastCheckTime < this.checkInterval) {
+                    return;
+                }
+
+                // 计算当前录音时长（秒）
+                const currentDuration = this.audioBuffer.length / this.sampleRate;
+
+                // 【优化】检查是否到达检查点
+                if (this.currentCheckPointIndex >= this.checkPoints.length) {
+                    return; // 所有检查点都已尝试
+                }
+
+                const nextCheckPoint = this.checkPoints[this.currentCheckPointIndex];
+                if (currentDuration < nextCheckPoint) {
+                    return; // 还没到达下一个检查点
+                }
+
+                // 检查缓冲区是否有足够数据
+                const requiredSamples = this.sampleRate * this.windowSize;
+                if (this.audioBuffer.length < requiredSamples) {
+                    return;
+                }
+
+                this.lastCheckTime = now;
+                this.recognitionCount++;
+                this.currentCheckPointIndex++; // 移动到下一个检查点
+
+                console.log(`[StreamingRecognizer] 到达检查点: ${nextCheckPoint}秒，当前录音时长: ${currentDuration.toFixed(1)}秒`);
+
+                // 方案C：防抖机制 - 如果已经识别成功，不再继续
+                if (this.recognizedSongId) {
+                    console.log('[StreamingRecognizer] 已识别成功，跳过本次检查');
+                    return;
+                }
+
+                // 获取滑动窗口数据（最近windowSize秒的音频）
+                const windowData = this.audioBuffer.getLast(requiredSamples);
+                
+                // 使用 AFP (Audio Fingerprint) 生成音频指纹
+                let audioFP;
+                try {
+                    if (typeof window.AFP !== 'undefined' && window.AFP.generateFP) {
+                        audioFP = await window.AFP.generateFP(windowData);
+                        console.log(`[StreamingRecognizer] AFP指纹生成成功，窗口数据: ${windowData.length} samples (${(windowData.length/this.sampleRate).toFixed(1)}s)，指纹长度: ${audioFP.length}`);
+
+                        // 【调试】保存当前指纹到全局变量，方便调试
+                        window.lastGeneratedFP = audioFP;
+                        console.log('[StreamingRecognizer] 指纹已保存到 window.lastGeneratedFP，可在控制台查看');
+                    } else {
+                        throw new Error('AFP库未加载');
+                    }
+                } catch (err) {
+                    console.error('[StreamingRecognizer] AFP指纹生成失败:', err);
+                    this.onProgress({
+                        status: 'error',
+                        message: '指纹生成失败，请重试'
+                    });
+                    return;
+                }
+                
+                // 计算指纹哈希（用于临时缓存）
+                const fingerprintHash = this.hashFingerprintString(audioFP);
+
+                // 【新策略】检查所有已缓存的歌曲，进行相似度匹配
+                let matchedResult = null;
+                if (this.useCache && !this.recognizedSongId) {
+                    matchedResult = await this.findSimilarSong(audioFP);
+                    if (matchedResult) {
+                        console.log('[StreamingRecognizer] 相似歌曲匹配成功:', matchedResult.title);
+                        this.onProgress({
+                            status: 'cache_hit',
+                            message: `相似匹配: ${matchedResult.title}`,
+                            confidence: matchedResult.confidence
+                        });
+                        this.recognizedSongId = matchedResult.id;
+                        this.onResult(matchedResult);
+                        this.stop();
+                        return;
+                    }
+                }
+
+                // 检查是否已经识别过这首歌
+                if (this.useCache && this.recognizedSongId) {
+                    const songCacheKey = `song:${this.recognizedSongId}`;
+                    const cached = await ipcRenderer.invoke('redis-get', songCacheKey);
+                    if (cached) {
+                        const result = JSON.parse(cached);
+                        console.log('[StreamingRecognizer] 歌曲缓存命中:', result.title);
+                        this.onProgress({
+                            status: 'cache_hit',
+                            message: `缓存命中: ${result.title}`,
+                            confidence: result.confidence
+                        });
+                        this.onResult(result);
+                        this.stop();
+                        return;
+                    }
+                }
+                
+                // 发送到识别API
+                this.onProgress({ 
+                    status: 'recognizing', 
+                    message: `第${this.recognitionCount}次识别...`,
+                    count: this.recognitionCount 
+                });
+                
+                try {
+                    // 准备发送到识别API的数据
+                    const audioPayload = {
+                        audioFP: audioFP,  // AFP生成的指纹
+                        duration: this.windowSize,
+                        callCount: this.recognitionCount - 1
+                    };
+                    
+                    const recognitionResult = await this.sendToRecognitionAPI(audioPayload);
+                    
+                    if (recognitionResult && recognitionResult.confidence > 0.5) {
+                        // 【优化】用歌曲ID缓存，而不是指纹哈希
+                        // 这样同一首歌的不同片段都能命中缓存
+                        // 【重要】只有真实识别结果（不是模拟数据）才缓存
+                        if (this.useCache && recognitionResult.id && !recognitionResult.isMock) {
+                            const songCacheKey = `song:${recognitionResult.id}`;
+                            // 直接调用IPC，不使用cachePrefix前缀
+                            await ipcRenderer.invoke('redis-setex',
+                                songCacheKey,
+                                86400, // 24小时
+                                JSON.stringify(recognitionResult)
+                            );
+                            console.log('[StreamingRecognizer] 歌曲结果已缓存:', songCacheKey, recognitionResult.title);
+
+                            // 【新策略】保存到本地存储用于相似度匹配
+                            this.saveRecognitionRecord(recognitionResult, audioFP);
+                        } else if (recognitionResult.isMock) {
+                            console.log('[StreamingRecognizer] 模拟数据，跳过缓存');
+                        }
+
+                        // 只在置信度 >= 0.7 时才显示识别结果
+                        if (recognitionResult.confidence >= 0.7) {
+                            this.onProgress({
+                                status: 'matched',
+                                message: recognitionResult.message || `识别成功: ${recognitionResult.title}`,
+                                confidence: recognitionResult.confidence,
+                                result: recognitionResult
+                            });
+                        } else {
+                            // 低置信度只显示进度，不显示结果
+                            this.onProgress({
+                                status: 'recognizing',
+                                message: '识别中，请继续播放...',
+                                confidence: recognitionResult.confidence
+                            });
+                        }
+
+                        // 高置信度直接返回（降低阈值到0.75）
+                        if (recognitionResult.confidence > 0.75) {
+                            // 【优化】设置已识别歌曲ID，用于后续缓存检查
+                            this.recognizedSongId = recognitionResult.id;
+                            this.onResult(recognitionResult);
+                            this.stop();
+                        }
+                    }
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 识别失败:', err);
+                }
+            }
+            
+            /**
+             * 提取音频指纹
+             */
+            async extractFingerprint(audioData) {
+                // 1. 预处理 - 应用汉宁窗
+                const windowedData = this.applyHannWindow(audioData);
+                
+                // 2. FFT变换
+                const spectrum = await this.performFFT(windowedData);
+                
+                // 3. 提取频谱峰值
+                const peaks = this.extractPeaks(spectrum);
+                
+                // 4. 生成指纹
+                const fingerprint = this.createFingerprint(peaks);
+                
+                return fingerprint;
+            }
+            
+            /**
+             * 应用汉宁窗
+             */
+            applyHannWindow(data) {
+                const windowed = new Float32Array(data.length);
+                for (let i = 0; i < data.length; i++) {
+                    const multiplier = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (data.length - 1)));
+                    windowed[i] = data[i] * multiplier;
+                }
+                return windowed;
+            }
+            
+            /**
+             * 执行FFT（使用Web Audio API的AnalyserNode）
+             */
+            async performFFT(timeData) {
+                // 创建临时的analyser节点
+                const tempContext = new OfflineAudioContext(1, timeData.length, this.sampleRate);
+                const buffer = tempContext.createBuffer(1, timeData.length, this.sampleRate);
+                buffer.getChannelData(0).set(timeData);
+                
+                const source = tempContext.createBufferSource();
+                source.buffer = buffer;
+                
+                const analyser = tempContext.createAnalyser();
+                analyser.fftSize = 2048;
+                
+                source.connect(analyser);
+                analyser.connect(tempContext.destination);
+                
+                source.start();
+                await tempContext.startRendering();
+                
+                const frequencyData = new Uint8Array(analyser.frequencyBinCount);
+                analyser.getByteFrequencyData(frequencyData);
+                
+                return Array.from(frequencyData);
+            }
+            
+            /**
+             * 提取频谱峰值
+             */
+            extractPeaks(spectrum) {
+                const peaks = [];
+                const minDistance = 10; // 最小峰值间距
+                const threshold = 50;   // 能量阈值
+                
+                for (let i = 1; i < spectrum.length - 1; i++) {
+                    if (spectrum[i] > threshold && 
+                        spectrum[i] > spectrum[i - 1] && 
+                        spectrum[i] > spectrum[i + 1]) {
+                        
+                        // 检查与已找到峰值的距离
+                        let tooClose = false;
+                        for (const peak of peaks) {
+                            if (Math.abs(peak.index - i) < minDistance) {
+                                tooClose = true;
+                                break;
+                            }
+                        }
+                        
+                        if (!tooClose) {
+                            peaks.push({
+                                index: i,
+                                frequency: (i * this.sampleRate) / (2 * spectrum.length),
+                                magnitude: spectrum[i]
+                            });
+                        }
+                    }
+                }
+                
+                // 按能量排序，取前20个
+                return peaks.sort((a, b) => b.magnitude - a.magnitude).slice(0, 20);
+            }
+            
+            /**
+             * 创建指纹 - 使用对时间偏移不敏感的特征
+             */
+            createFingerprint(peaks) {
+                const fingerprint = [];
+                
+                // 按频率排序，使指纹与峰值顺序无关
+                const sortedPeaks = peaks.sort((a, b) => a.frequency - b.frequency);
+                
+                // 使用峰值对创建哈希 - 只使用频率差，不使用绝对时间
+                for (let i = 0; i < sortedPeaks.length; i++) {
+                    for (let j = i + 1; j < Math.min(i + 3, sortedPeaks.length); j++) {
+                        const p1 = sortedPeaks[i];
+                        const p2 = sortedPeaks[j];
+                        
+                        // 使用相对特征，对时间偏移不敏感
+                        fingerprint.push({
+                            f1: Math.round(p1.frequency / 10) * 10,  // 频率量化，减少噪声影响
+                            f2: Math.round(p2.frequency / 10) * 10,
+                            df: Math.round((p2.frequency - p1.frequency) / 10) * 10,  // 频率差
+                            dt: Math.round((p2.index - p1.index) / 5) * 5  // 时间差量化
+                        });
+                    }
+                }
+                
+                return fingerprint;
+            }
+            
+            /**
+             * 计算指纹哈希 - 使用 MD5 哈希算法
+             */
+            hashFingerprint(fingerprint) {
+                // 对指纹点排序，确保相同指纹生成相同哈希
+                const sorted = fingerprint.sort((a, b) => {
+                    if (a.f1 !== b.f1) return a.f1 - b.f1;
+                    if (a.f2 !== b.f2) return a.f2 - b.f2;
+                    return a.dt - b.dt;
+                });
+                
+                // 取前15个特征点生成字符串
+                let fingerprintStr = '';
+                for (const point of sorted.slice(0, 15)) {
+                    fingerprintStr += `${point.f1}-${point.f2}-${point.dt},`;
+                }
+                
+                // 使用 MD5 哈希，生成固定长度的 Key
+                return this.md5(fingerprintStr);
+            }
+            
+            /**
+             * 计算音频数据的哈希（用于缓存）
+             */
+            async hashAudioData(pcmData) {
+                // 使用 Web Crypto API 计算 SHA-256 哈希
+                const dataBuffer = pcmData.buffer.slice(pcmData.byteOffset, pcmData.byteOffset + pcmData.byteLength);
+                const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
+                const hashArray = Array.from(new Uint8Array(hashBuffer));
+                return hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 16);
+            }
+            
+            /**
+             * 计算指纹字符串的哈希（用于缓存）
+             */
+            hashFingerprintString(audioFP) {
+                // 取指纹的前100个字符和后100个字符生成哈希
+                const prefix = audioFP.substring(0, 100);
+                const suffix = audioFP.substring(audioFP.length - 100);
+                return this.md5(prefix + suffix);
+            }
+
+            /**
+             * 【新策略】查找相似的已缓存歌曲
+             * 通过比较指纹的相似度来匹配
+             */
+            async findSimilarSong(audioFP) {
+                try {
+                    console.log('[StreamingRecognizer] 开始查找相似歌曲...');
+
+                    // 检查本地存储的最近识别记录
+                    const recentSongsJson = localStorage.getItem('recentRecognizedSongs');
+                    console.log('[StreamingRecognizer] localStorage记录:', recentSongsJson ? '有' : '无');
+
+                    const recentSongs = JSON.parse(recentSongsJson || '[]');
+                    console.log('[StreamingRecognizer] 已缓存歌曲数量:', recentSongs.length);
+
+                    if (recentSongs.length === 0) {
+                        console.log('[StreamingRecognizer] 没有缓存的歌曲');
+                        return null;
+                    }
+
+                    // 从指纹中提取特征（取前200个字符作为特征）
+                    const fpFeature = audioFP.substring(0, 200);
+                    console.log('[StreamingRecognizer] 当前指纹特征:', fpFeature.substring(0, 50) + '...');
+
+                    for (const song of recentSongs) {
+                        // 如果有指纹特征，进行相似度匹配
+                        if (song.fpFeature) {
+                            console.log('[StreamingRecognizer] 检查歌曲:', song.title, '特征:', song.fpFeature.substring(0, 50) + '...');
+                            const similarity = this.calculateSimilarity(fpFeature, song.fpFeature);
+                            console.log('[StreamingRecognizer] 与', song.title, '的相似度:', similarity);
+                            if (similarity > 0.5) { // 50%相似度阈值（音频指纹通常不会很高）
+                                console.log('[StreamingRecognizer] 找到相似歌曲:', song.title, '相似度:', similarity);
+                                return {
+                                    ...song,
+                                    confidence: 0.85,
+                                    message: '相似匹配成功!'
+                                };
+                            }
+                        }
+                    }
+
+                    console.log('[StreamingRecognizer] 未找到相似歌曲');
+                    return null;
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 查找相似歌曲失败:', err);
+                    return null;
+                }
+            }
+
+            /**
+             * 计算两个字符串的相似度（改进版）
+             * 使用编辑距离和子串匹配的组合算法
+             */
+            calculateSimilarity(str1, str2) {
+                if (!str1 || !str2) return 0.0;
+                if (str1 === str2) return 1.0;
+
+                // 方法1：计算编辑距离相似度
+                const editDistance = this.levenshteinDistance(str1, str2);
+                const maxLen = Math.max(str1.length, str2.length);
+                const editSimilarity = 1 - (editDistance / maxLen);
+
+                // 方法2：计算子串匹配度（滑动窗口）
+                const substringSimilarity = this.substringSimilarity(str1, str2);
+
+                // 方法3：计算字符频率相似度
+                const freqSimilarity = this.frequencySimilarity(str1, str2);
+
+                // 加权组合
+                const finalSimilarity = (editSimilarity * 0.4) + (substringSimilarity * 0.4) + (freqSimilarity * 0.2);
+
+                console.log('[StreamingRecognizer] 相似度详情 - 编辑:', editSimilarity.toFixed(3), '子串:', substringSimilarity.toFixed(3), '频率:', freqSimilarity.toFixed(3), '最终:', finalSimilarity.toFixed(3));
+
+                return finalSimilarity;
+            }
+
+            /**
+             * 计算编辑距离（Levenshtein Distance）
+             */
+            levenshteinDistance(str1, str2) {
+                const m = str1.length;
+                const n = str2.length;
+                const dp = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0));
+
+                for (let i = 0; i <= m; i++) dp[i][0] = i;
+                for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+                for (let i = 1; i <= m; i++) {
+                    for (let j = 1; j <= n; j++) {
+                        if (str1[i - 1] === str2[j - 1]) {
+                            dp[i][j] = dp[i - 1][j - 1];
+                        } else {
+                            dp[i][j] = Math.min(
+                                dp[i - 1][j] + 1,     // 删除
+                                dp[i][j - 1] + 1,     // 插入
+                                dp[i - 1][j - 1] + 1  // 替换
+                            );
+                        }
+                    }
+                }
+
+                return dp[m][n];
+            }
+
+            /**
+             * 计算子串相似度（滑动窗口匹配）
+             */
+            substringSimilarity(str1, str2) {
+                const windowSize = 10; // 10字符窗口
+                let matches = 0;
+                let totalWindows = 0;
+
+                // 在str1中滑动窗口，在str2中查找
+                for (let i = 0; i <= str1.length - windowSize; i += 5) { // 步长5
+                    const window = str1.substring(i, i + windowSize);
+                    totalWindows++;
+                    if (str2.includes(window)) {
+                        matches++;
+                    }
+                }
+
+                return totalWindows > 0 ? matches / totalWindows : 0;
+            }
+
+            /**
+             * 计算字符频率相似度
+             */
+            frequencySimilarity(str1, str2) {
+                const freq1 = this.getCharFrequency(str1);
+                const freq2 = this.getCharFrequency(str2);
+
+                let dotProduct = 0;
+                let norm1 = 0;
+                let norm2 = 0;
+
+                // 获取所有唯一的字符
+                const allChars = new Set([...Object.keys(freq1), ...Object.keys(freq2)]);
+
+                for (const char of allChars) {
+                    const f1 = freq1[char] || 0;
+                    const f2 = freq2[char] || 0;
+                    dotProduct += f1 * f2;
+                    norm1 += f1 * f1;
+                    norm2 += f2 * f2;
+                }
+
+                if (norm1 === 0 || norm2 === 0) return 0;
+
+                return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
+            }
+
+            /**
+             * 获取字符串的字符频率表
+             */
+            getCharFrequency(str) {
+                const freq = {};
+                for (const char of str) {
+                    freq[char] = (freq[char] || 0) + 1;
+                }
+                return freq;
+            }
+
+            /**
+             * 保存识别记录到本地存储
+             */
+            saveRecognitionRecord(result, audioFP) {
+                try {
+                    const recentSongs = JSON.parse(localStorage.getItem('recentRecognizedSongs') || '[]');
+
+                    // 检查是否已存在
+                    const exists = recentSongs.some(s => s.id === result.id);
+                    if (!exists) {
+                        recentSongs.push({
+                            id: result.id,
+                            title: result.title,
+                            artist: result.artist,
+                            cover: result.cover,
+                            fpFeature: audioFP.substring(0, 200), // 保存指纹特征
+                            timestamp: Date.now()
+                        });
+
+                        // 只保留最近20首
+                        if (recentSongs.length > 20) {
+                            recentSongs.shift();
+                        }
+
+                        localStorage.setItem('recentRecognizedSongs', JSON.stringify(recentSongs));
+                        console.log('[StreamingRecognizer] 识别记录已保存:', result.title);
+                    }
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 保存识别记录失败:', err);
+                }
+            }
+
+            /**
+             * 简单的 MD5 哈希实现
+             */
+            md5(string) {
+                // 使用简单的哈希算法（实际项目建议使用 crypto-js）
+                let hash = 0;
+                if (string.length === 0) return hash.toString(16);
+                for (let i = 0; i < string.length; i++) {
+                    const char = string.charCodeAt(i);
+                    hash = ((hash << 5) - hash) + char;
+                    hash = hash & hash; // 转换为 32bit 整数
+                }
+                // 转换为 16 进制字符串，确保正数
+                return Math.abs(hash).toString(16).padStart(8, '0');
+            }
+            
+            /**
+             * 检查Redis缓存
+             */
+            async checkCache(fingerprintHash) {
+                try {
+                    // 通过IPC向主进程请求缓存查询
+                    const result = await ipcRenderer.invoke('redis-get', this.cachePrefix + fingerprintHash);
+                    return result ? JSON.parse(result) : null;
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 缓存查询失败:', err);
+                    return null;
+                }
+            }
+            
+            /**
+             * 缓存识别结果
+             */
+            async cacheResult(fingerprintHash, result) {
+                try {
+                    console.log('[StreamingRecognizer] 正在缓存结果，哈希:', fingerprintHash.substring(0, 50) + '...');
+                    // 缓存24小时
+                    const success = await ipcRenderer.invoke('redis-setex', 
+                        this.cachePrefix + fingerprintHash, 
+                        86400, // 24小时
+                        JSON.stringify(result)
+                    );
+                    if (success) {
+                        console.log('[StreamingRecognizer] ✅ 结果已缓存:', fingerprintHash.substring(0, 30) + '...');
+                    } else {
+                        console.log('[StreamingRecognizer] ❌ 缓存失败');
+                    }
+                } catch (err) {
+                    console.error('[StreamingRecognizer] 缓存失败:', err);
+                }
+            }
+            
+            /**
+             * 发送到识别API
+             */
+            async sendToRecognitionAPI(fingerprint) {
+                // 这里调用你的识别API
+                // 示例：发送到主进程，由主进程转发到后端
+                try {
+                    const result = await ipcRenderer.invoke('recognize-audio', fingerprint);
+                    return result;
+                } catch (err) {
+                    console.error('[StreamingRecognizer] API调用失败:', err);
+                    return null;
+                }
+            }
+            
+            /**
+             * Float32转Int16
+             */
+            float32ToInt16(float32Array) {
+                const int16Array = new Int16Array(float32Array.length);
+                for (let i = 0; i < float32Array.length; i++) {
+                    const s = Math.max(-1, Math.min(1, float32Array[i]));
+                    int16Array[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+                return int16Array;
+            }
+        }
+        
+        /**
+         * 环形缓冲区 - 用于存储滑动窗口音频数据
+         */
+        class RingBuffer {
+            constructor(size) {
+                this.size = size;
+                this.buffer = new Int16Array(size);
+                this.writeIndex = 0;
+                this.length = 0;
+            }
+            
+            push(data) {
+                for (let i = 0; i < data.length; i++) {
+                    this.buffer[this.writeIndex] = data[i];
+                    this.writeIndex = (this.writeIndex + 1) % this.size;
+                    if (this.length < this.size) {
+                        this.length++;
+                    }
+                }
+            }
+            
+            getLast(n) {
+                const result = new Int16Array(n);
+                let readIndex = (this.writeIndex - n + this.size) % this.size;
+
+                for (let i = 0; i < n; i++) {
+                    result[i] = this.buffer[readIndex];
+                    readIndex = (readIndex + 1) % this.size;
+                }
+
+                return result;
+            }
+
+            /**
+             * 获取所有累积的数据（从0到当前时间）
+             */
+            getAll() {
+                const result = new Int16Array(this.length);
+                let readIndex = (this.writeIndex - this.length + this.size) % this.size;
+
+                for (let i = 0; i < this.length; i++) {
+                    result[i] = this.buffer[readIndex];
+                    readIndex = (readIndex + 1) % this.size;
+                }
+
+                return result;
+            }
+
+            clear() {
+                this.writeIndex = 0;
+                this.length = 0;
+            }
+        }
+        
+        // 创建流式识别器实例
+        // 【优化】第一次尝试放在6秒，更稳定
+        const streamingRecognizer = new StreamingAudioRecognizer({
+            windowSize: 6,        // 6秒滑动窗口（从4秒增加到6秒）
+            slideInterval: 1,     // 每秒滑动一次
+            checkInterval: 1000,  // 每1000ms检查一次（降低频率减少请求）
+            useCache: true,
+            checkPoints: [6, 9, 12], // 明确的检查点：6秒、9秒、12秒
+            
+            onProgress: (data) => {
+                console.log('[Streaming] 进度:', data);
+                
+                // 获取悬浮球元素
+                const matchBtn = document.getElementById('matchBtn');
+                
+                // 根据状态更新UI
+                if (data.status === 'matched' && data.result) {
+                    // 识别成功，显示结果
+                    controlStatus.textContent = data.message;
+                    showResult(data.result);
+                } else if (data.status === 'recognizing') {
+                    // 识别中，显示动画状态
+                    controlStatus.textContent = data.message;
+                    // 保持录音动画
+                    if (matchBtn) matchBtn.classList.add('recording');
+                } else if (data.status === 'listening') {
+                    // 开始监听
+                    controlStatus.textContent = data.message;
+                }
+                
+                // 更新UI显示识别次数
+                if (data.count) {
+                    controlStatus.textContent += ` (${data.count})`;
+                }
+            },
+            
+            onResult: (result) => {
+                console.log('[Streaming] 识别结果:', result);
+                showResult(result);
+                
+                // 通知主进程
+                ipcRenderer.send('streaming-match-success', result);
+            },
+            
+            onError: (err) => {
+                console.error('[Streaming] 错误:', err);
+                controlStatus.textContent = '识别出错: ' + err.error;
+                stopRecording();
+            }
+        });
+        
+        // 替换原有的开始/停止录音函数
+        async function startRecording() {
+            if (isRecording) return;
+            
+            isRecording = true;
+            matchBtn.classList.add('recording');
+            btnStart.disabled = true;
+            btnPause.disabled = false;
+            
+            // 启动流式识别
+            try {
+                await streamingRecognizer.start();
+            } catch (err) {
+                console.error('启动流式识别失败:', err);
+                stopRecording();
+            }
+        }
+        
+        function stopRecording() {
+            isRecording = false;
+            matchBtn.classList.remove('recording');
+            btnStart.disabled = false;
+            btnPause.disabled = true;
+            controlStatus.textContent = '点击开始识别';
+            
+            // 停止流式识别
+            streamingRecognizer.stop();
+        }
+    </script>
+    <!-- 音频指纹提取模块 -->
+    <script src="http://localhost:8083/static/js/afp/afp.wasm.js"></script>
+    <script src="http://localhost:8083/static/js/afp/afp.js"></script>
+    <script src="http://localhost:8083/static/js/afp/afp-browser.js"></script>
+</body>
+</html>

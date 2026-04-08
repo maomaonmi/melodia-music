@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 助手</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+        }
+
+        /* 悬浮球容器 */
+        .float-ball-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        /* 悬浮球主体 */
+        .float-ball {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff2442 0%, #dc1e3a 100%);
+            box-shadow: 
+                0 4px 20px rgba(255, 36, 66, 0.4),
+                0 0 0 4px rgba(255, 255, 255, 0.1),
+                inset 0 -2px 10px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            user-select: none;
+            -webkit-app-region: no-drag; /* 允许点击事件 */
+        }
+
+        .float-ball:hover {
+            transform: scale(1.1);
+            box-shadow: 
+                0 6px 30px rgba(255, 36, 66, 0.5),
+                0 0 0 6px rgba(255, 255, 255, 0.15),
+                inset 0 -2px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .float-ball:active {
+            transform: scale(0.95);
+        }
+
+        /* AI 图标 */
+        .ai-icon {
+            width: 32px;
+            height: 32px;
+            fill: white;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+            pointer-events: none;
+        }
+
+        /* 波纹动画 */
+        .ripple {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: rgba(255, 36, 66, 0.3);
+            animation: ripple-animation 2s ease-out infinite;
+            pointer-events: none;
+        }
+
+        .ripple:nth-child(2) {
+            animation-delay: 0.5s;
+        }
+
+        .ripple:nth-child(3) {
+            animation-delay: 1s;
+        }
+
+        @keyframes ripple-animation {
+            0% {
+                transform: scale(1);
+                opacity: 0.6;
+            }
+            100% {
+                transform: scale(2);
+                opacity: 0;
+            }
+        }
+
+        /* 提示文字 */
+        .tooltip {
+            position: absolute;
+            right: 70px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            backdrop-filter: blur(10px);
+        }
+
+        .tooltip::after {
+            content: '';
+            position: absolute;
+            right: -6px;
+            top: 50%;
+            transform: translateY(-50%);
+            border-width: 6px 0 6px 6px;
+            border-style: solid;
+            border-color: transparent transparent transparent rgba(0, 0, 0, 0.8);
+        }
+
+        .float-ball:hover .tooltip {
+            opacity: 1;
+            visibility: visible;
+            right: 80px;
+        }
+
+        /* 未读消息角标 */
+        .badge {
+            position: absolute;
+            top: -2px;
+            right: -2px;
+            width: 20px;
+            height: 20px;
+            background: #ff6b6b;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(255, 107, 107, 0.4);
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.3s ease;
+        }
+
+        .badge.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* 思考中动画 */
+        .thinking {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 3px solid transparent;
+            border-top-color: rgba(255, 255, 255, 0.8);
+            animation: thinking-spin 1s linear infinite;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .thinking.active {
+            opacity: 1;
+        }
+
+        @keyframes thinking-spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+    </style>
+</head>
+<body>
+    <div class="float-ball-container">
+        <div class="float-ball" id="floatBall">
+            <div class="ripple"></div>
+            <div class="ripple"></div>
+            <div class="ripple"></div>
+            <div class="thinking" id="thinking"></div>
+            
+            <!-- AI 图标 -->
+            <svg class="ai-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+                <circle cx="12" cy="12" r="3" fill="rgba(255,255,255,0.3)"/>
+                <path d="M12 6v2M12 16v2M6 12h2M16 12h2" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            
+            <!-- 未读消息角标 -->
+            <div class="badge" id="badge">0</div>
+            
+            <!-- 提示文字 -->
+            <div class="tooltip">点击打开 AI 助手</div>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+        
+        const floatBall = document.getElementById('floatBall');
+        const thinking = document.getElementById('thinking');
+        const badge = document.getElementById('badge');
+
+        let unreadCount = 0;
+
+        // 点击打开聊天窗口
+        floatBall.addEventListener('click', (e) => {
+            console.log('>>> [AI Float Ball] 点击事件');
+            console.log('>>> [AI Float Ball] 发送打开聊天窗口事件');
+            try {
+                // 使用 IPC 通知主进程打开窗口
+                ipcRenderer.send('open-ai-chat');
+                console.log('>>> [AI Float Ball] 事件已发送');
+            } catch (err) {
+                console.error('>>> [AI Float Ball] 发送事件失败:', err);
+            }
+            // 清除未读消息
+            unreadCount = 0;
+            updateBadge();
+        });
+
+        // 显示思考中动画
+        ipcRenderer.on('ai-thinking', (event, isThinking) => {
+            if (isThinking) {
+                thinking.classList.add('active');
+            } else {
+                thinking.classList.remove('active');
+            }
+        });
+
+        // 更新未读消息数
+        ipcRenderer.on('new-message', (event, count) => {
+            unreadCount += count || 1;
+            updateBadge();
+        });
+
+        // 更新角标显示
+        function updateBadge() {
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+                badge.classList.add('show');
+            } else {
+                badge.classList.remove('show');
+            }
+        }
+
+        // 右键菜单
+        floatBall.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            ipcRenderer.send('float-ball-context-menu');
+        });
+
+        // 拖拽功能
+        let isDragging = false;
+        let dragStartTime = 0;
+        let hasMoved = false;
+        
+        floatBall.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return; // 只响应左键
+            isDragging = true;
+            hasMoved = false;
+            dragStartTime = Date.now();
+            
+            // 发送拖拽开始事件，传递鼠标位置
+            ipcRenderer.send('float-ball-drag-start', { x: e.screenX, y: e.screenY });
+            console.log('>>> [AI Float Ball] 开始拖拽');
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            
+            hasMoved = true;
+            // 发送拖拽位置到主进程
+            ipcRenderer.send('float-ball-drag', { x: e.screenX, y: e.screenY });
+        });
+
+        document.addEventListener('mouseup', (e) => {
+            if (!isDragging) return;
+            
+            const dragDuration = Date.now() - dragStartTime;
+            isDragging = false;
+            
+            // 发送拖拽结束事件
+            ipcRenderer.send('float-ball-drag-end');
+            console.log('>>> [AI Float Ball] 结束拖拽，时长:', dragDuration, '是否移动:', hasMoved);
+            
+            // 如果没有移动且点击时间较短，视为点击事件
+            if (!hasMoved && dragDuration < 200) {
+                console.log('>>> [AI Float Ball] 触发点击事件');
+            }
+        });
+
+        // 初始化
+        console.log('>>> [AI Float Ball] 悬浮球已初始化');
+        
+        // 测试 IPC 连接
+        setTimeout(() => {
+            console.log('>>> [AI Float Ball] 测试 IPC 连接...');
+            try {
+                ipcRenderer.send('float-ball-context-menu');
+                console.log('>>> [AI Float Ball] IPC 测试消息已发送');
+            } catch (err) {
+                console.error('>>> [AI Float Ball] IPC 测试失败:', err);
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

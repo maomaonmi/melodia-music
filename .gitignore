@@ -1,0 +1,55 @@
+# 编译输出
+target/
+*.class
+*.jar
+*.war
+
+# Node.js
+node_modules/
+dist/
+build/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 配置文件（敏感信息）
+.env
+.env.local
+.env.production
+application.properties
+application.yml
+
+# 上传文件
+uploads/voice/*
+uploads/results/*
+uploads/*.jpg
+uploads/*.png
+uploads/*.gif
+
+# 数据库备份
+*.sql
+!database_schema.sql
+
+# 临时文件
+*.tmp
+*.bak
+play_state.json
+music_data.json
+
+# 测试文件
+test-output/
+coverage/
+
+# Docker
+docker-compose.override.yml

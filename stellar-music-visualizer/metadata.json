@@ -1,0 +1,5 @@
+{
+  "name": "Stellar Music Visualizer",
+  "description": "A high-performance 3D music visualizer with reactive particle systems and comet effects.",
+  "requestFramePermissions": ["microphone"]
+}

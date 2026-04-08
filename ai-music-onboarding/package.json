@@ -1,0 +1,45 @@
+{
+  "name": "ai-music-onboarding",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:integration": "vite --config vite.integration.config.ts",
+    "build": "run-p type-check \"build-only {@}\" --",
+    "build:integration": "run-p type-check \"build-only:integration {@}\" --",
+    "preview": "vite preview",
+    "test:unit": "vitest",
+    "build-only": "vite build",
+    "build-only:integration": "vite build --config vite.integration.config.ts",
+    "type-check": "vue-tsc --build"
+  },
+  "dependencies": {
+    "@types/gsap": "^1.20.2",
+    "axios": "^1.13.6",
+    "gsap": "^3.14.2",
+    "pinia": "^3.0.4",
+    "pinia-plugin-persistedstate": "^4.7.1",
+    "vue": "^3.5.29",
+    "vue-router": "^5.0.3"
+  },
+  "devDependencies": {
+    "@tsconfig/node24": "^24.0.4",
+    "@types/jsdom": "^28.0.0",
+    "@types/node": "^24.11.0",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "@vue/test-utils": "^2.4.6",
+    "@vue/tsconfig": "^0.8.1",
+    "jsdom": "^28.1.0",
+    "npm-run-all2": "^8.0.4",
+    "sass": "^1.98.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vite-plugin-vue-devtools": "^8.0.6",
+    "vitest": "^4.0.18",
+    "vue-tsc": "^3.2.5"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

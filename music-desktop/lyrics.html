@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>桌面歌词</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            -webkit-app-region: drag;
+            position: relative;
+        }
+        
+        body:hover {
+            background: rgba(0, 0, 0, 0.15); /* 悬停时轻微加深背景 */
+        }
+        
+        /* 缩放手柄样式 */
+        .resizer {
+            position: absolute;
+            z-index: 9999;
+            -webkit-app-region: no-drag;
+            /* background: rgba(255, 0, 0, 0.3);  调试时可以取消注释，看手柄位置 */
+        }
+        
+        /* 边框手柄 (6px宽) */
+        .resizer.n { top: 0; left: 6px; right: 6px; height: 6px; cursor: n-resize; }
+        .resizer.s { bottom: 0; left: 6px; right: 6px; height: 6px; cursor: s-resize; }
+        .resizer.e { top: 6px; bottom: 6px; right: 0; width: 6px; cursor: e-resize; }
+        .resizer.w { top: 6px; bottom: 6px; left: 0; width: 6px; cursor: w-resize; }
+        
+        /* 四个角手柄 (12px * 12px) */
+        .resizer.nw { top: 0; left: 0; width: 12px; height: 12px; cursor: nw-resize; }
+        .resizer.ne { top: 0; right: 0; width: 12px; height: 12px; cursor: ne-resize; }
+        .resizer.sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: sw-resize; }
+        .resizer.se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: se-resize; }
+        
+        .lyrics-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center; /* 垂直居中 */
+            align-items: center;
+            padding: 20px;
+            overflow: hidden; /* 禁止滚动，只显示当前7行 */
+            box-sizing: border-box;
+        }
+        
+        .lyrics-line {
+            font-size: 20px;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.85);
+            text-align: center;
+            text-shadow:
+                0 0 10px rgba(0,0,0,0.9),
+                0 0 30px rgba(0,0,0,0.7);
+            margin: 6px 0;
+            padding: 6px 0;
+            opacity: 0.85;
+            transition: all 0.3s cubic-bezier(0.25, 0.1, 0.25, 1);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 95%;
+            position: relative;
+            line-height: 1.5;
+        }
+
+        .lyrics-line.active {
+            font-size: 32px;
+            font-weight: 700;
+            opacity: 1;
+            transform: scale(1.02);
+            text-shadow:
+                0 0 20px rgba(0,0,0,0.9),
+                0 0 40px rgba(0,0,0,0.7);
+        }
+        
+        /* 逐字高亮效果 - 参考 song-detail.jsp */
+        .lyrics-text {
+            position: relative;
+            display: inline-block;
+            color: rgba(255, 255, 255, 0.5); /* 默认文字颜色 */
+            transition: all 0.1s linear;
+        }
+        
+        /* 当前行的歌词文字 - 高亮效果 */
+        .lyrics-line.active .lyrics-text {
+            background: linear-gradient(90deg,
+                #00d4ff var(--progress, 0%),
+                rgba(255, 255, 255, 0.4) var(--progress, 0%));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 20px rgba(0,212,255,0.6))
+                    drop-shadow(0 0 40px rgba(0,212,255,0.4));
+            transition: --progress 0.05s linear;
+        }
+        
+        /* 已播放的歌词 - 完全高亮 */
+        .lyrics-line.prev .lyrics-text {
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        /* 当前行发光效果 */
+        .lyrics-line.active .lyrics-text {
+            animation: lyricGlow 2s ease-in-out infinite;
+        }
+        
+        @keyframes lyricGlow {
+            0%, 100% {
+                filter: drop-shadow(0 0 20px rgba(0,212,255,0.6))
+                        drop-shadow(0 0 40px rgba(0,212,255,0.4));
+            }
+            50% {
+                filter: drop-shadow(0 0 30px rgba(0,255,136,0.8))
+                        drop-shadow(0 0 60px rgba(0,255,136,0.6))
+                        drop-shadow(0 0 90px rgba(0,255,136,0.4));
+            }
+        }
+        
+        /* 渐变流动动画 */
+        @keyframes gradientFlow {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+        
+        /* 发光脉冲动画 */
+        @keyframes glowPulse {
+            0%, 100% { 
+                filter: drop-shadow(0 0 20px rgba(0,212,255,0.8))
+                        drop-shadow(0 0 40px rgba(0,212,255,0.6));
+            }
+            50% { 
+                filter: drop-shadow(0 0 30px rgba(0,255,136,0.9))
+                        drop-shadow(0 0 60px rgba(0,255,136,0.7))
+                        drop-shadow(0 0 90px rgba(0,255,136,0.5));
+            }
+        }
+        
+        .lyrics-line.prev,
+        .lyrics-line.next {
+            font-size: 18px;
+            opacity: 0.6;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        /* 非当前行的歌词文字 */
+        .lyrics-line.prev .lyrics-text,
+        .lyrics-line.next .lyrics-text {
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        /* 歌词进度条效果 */
+        .lyrics-progress {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0%;
+            height: 3px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px rgba(0,212,255,0.8);
+        }
+        
+        .lyrics-line.active .lyrics-progress {
+            width: 100%;
+        }
+        
+        /* 时间戳样式 */
+        .lyrics-time {
+            position: absolute;
+            left: -80px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.3);
+            font-family: 'Courier New', monospace;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .lyrics-line.active .lyrics-time {
+            opacity: 1;
+            color: rgba(0, 212, 255, 0.8);
+        }
+        
+        /* 控制按钮 */
+        .controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            gap: 8px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            -webkit-app-region: no-drag;
+        }
+        
+        body:hover .controls {
+            opacity: 1;
+        }
+        
+        .control-btn {
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+        
+        .control-btn:hover {
+            background: rgba(255,255,255,0.4);
+            transform: scale(1.1);
+        }
+        
+        .control-btn.close:hover {
+            background: rgba(255,100,100,0.6);
+        }
+        
+        /* 锁定提示 */
+        .lock-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            color: rgba(255,255,255,0.5);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        body:hover .lock-hint {
+            opacity: 1;
+        }
+        
+        /* 空状态 */
+        .empty-state {
+            font-size: 18px;
+            color: rgba(255,255,255,0.5);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <!-- 缩放手柄（8个方向） -->
+    <div class="resizer n" data-direction="n"></div>
+    <div class="resizer s" data-direction="s"></div>
+    <div class="resizer e" data-direction="e"></div>
+    <div class="resizer w" data-direction="w"></div>
+    <div class="resizer nw" data-direction="nw"></div>
+    <div class="resizer ne" data-direction="ne"></div>
+    <div class="resizer sw" data-direction="sw"></div>
+    <div class="resizer se" data-direction="se"></div>
+    
+    <div class="lyrics-container" id="lyricsContainer">
+        <div class="empty-state">等待播放音乐...</div>
+    </div>
+    
+    <div class="controls">
+        <button class="control-btn" id="lockBtn" title="锁定/解锁位置">🔓</button>
+        <button class="control-btn" id="fontSizeBtn" title="调整字体大小">A</button>
+        <button class="control-btn close" id="closeBtn" title="关闭">×</button>
+    </div>
+    
+    <div class="lock-hint">拖动调整位置 | 悬停显示控制按钮</div>
+    
+    <script>
+        const { ipcRenderer } = require('electron');
+        
+        const lyricsContainer = document.getElementById('lyricsContainer');
+        const lockBtn = document.getElementById('lockBtn');
+        const fontSizeBtn = document.getElementById('fontSizeBtn');
+        const closeBtn = document.getElementById('closeBtn');
+        
+        let isLocked = false;
+        let fontSizeLevel = 1; // 0: 小, 1: 中, 2: 大
+        const fontSizes = [
+            { normal: '18px', active: '24px', prevNext: '14px' },
+            { normal: '24px', active: '32px', prevNext: '18px' },
+            { normal: '32px', active: '42px', prevNext: '24px' }
+        ];
+        
+        let currentLyrics = [];
+        let currentLineIndex = -1;
+        
+        // 接收歌词数据
+        ipcRenderer.on('update-lyrics', (event, data) => {
+            console.log('[Lyrics] 收到歌词数据:', data.lyrics ? '有歌词' : '无歌词', '当前时间:', data.currentTime);
+            console.log('[Lyrics] 歌词内容前100字符:', data.lyrics ? data.lyrics.substring(0, 100) : 'null');
+            if (data.lyrics) {
+                currentLyrics = parseLyrics(data.lyrics);
+                console.log('[Lyrics] 解析后歌词行数:', currentLyrics.length);
+                console.log('[Lyrics] currentLyrics 变量:', currentLyrics);
+            }
+            if (data.currentTime !== undefined) {
+                updateCurrentLine(data.currentTime);
+            }
+            renderLyrics();
+        });
+        
+        // 接收歌词时间更新（用于同步播放进度）
+        ipcRenderer.on('update-lyrics-time', (event, data) => {
+            if (data.currentTime !== undefined && currentLyrics.length > 0) {
+                const oldIndex = currentLineIndex;
+                const currentTimeMs = data.currentTime * 1000; // 转换为毫秒
+                updateCurrentLine(currentTimeMs);
+                
+                // 如果行变化了，重新渲染
+                if (oldIndex !== currentLineIndex) {
+                    renderLyrics();
+                }
+                
+                // 更新当前行进度（逐字高亮）
+                updateCurrentLineProgress(data.currentTime);
+            }
+        });
+        
+        // 解析 LRC 格式歌词
+        function parseLyrics(lrcText) {
+            const lines = lrcText.split('\n');
+            const lyrics = [];
+            
+            const timeRegex = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/;
+            
+            for (const line of lines) {
+                const match = line.match(timeRegex);
+                if (match) {
+                    const minutes = parseInt(match[1]);
+                    const seconds = parseInt(match[2]);
+                    const milliseconds = parseInt(match[3].padEnd(3, '0'));
+                    const time = minutes * 60 + seconds + milliseconds / 1000;
+                    const text = match[4].trim();
+                    
+                    if (text) {
+                        lyrics.push({ time, text });
+                    }
+                }
+            }
+            
+            return lyrics.sort((a, b) => a.time - b.time);
+        }
+        
+        // 更新当前行
+        function updateCurrentLine(currentTime) {
+            // currentTime 是毫秒，需要转换为秒
+            const timeInSeconds = currentTime / 1000;
+            
+            for (let i = currentLyrics.length - 1; i >= 0; i--) {
+                if (currentLyrics[i].time <= timeInSeconds) {
+                    currentLineIndex = i;
+                    return;
+                }
+            }
+            currentLineIndex = -1;
+        }
+        
+        // 渲染歌词 - 只显示当前行附近的几行
+        function renderLyrics() {
+            console.log('[Lyrics] 开始渲染歌词，行数:', currentLyrics.length, '当前行:', currentLineIndex);
+            
+            if (currentLyrics.length === 0) {
+                lyricsContainer.innerHTML = '<div class="empty-state">等待播放音乐...</div>';
+                return;
+            }
+            
+            const sizes = fontSizes[fontSizeLevel];
+            let html = '';
+            
+            // 只显示当前行前后各3行（共7行）
+            const contextLines = 3;
+            const startIndex = Math.max(0, currentLineIndex - contextLines);
+            const endIndex = Math.min(currentLyrics.length - 1, currentLineIndex + contextLines);
+            
+            for (let index = startIndex; index <= endIndex; index++) {
+                const line = currentLyrics[index];
+                const time = formatTime(line.time);
+                let className = '';
+                let progress = '0%';
+                let fontSize = sizes.normal;
+                
+                if (index === currentLineIndex) {
+                    // 当前行
+                    className = 'active';
+                    progress = (currentLineProgress || 0) + '%';
+                    fontSize = sizes.active;
+                } else if (index < currentLineIndex) {
+                    // 已播放的行
+                    className = 'prev';
+                    progress = '100%';
+                    fontSize = sizes.prevNext;
+                } else {
+                    // 未播放的行
+                    className = 'next';
+                    progress = '0%';
+                    fontSize = sizes.prevNext;
+                }
+                
+                html += `
+                    <div class="lyrics-line ${className}" style="font-size: ${fontSize}" data-index="${index}">
+                        <span class="lyrics-time">${time}</span>
+                        <span class="lyrics-text" style="--progress: ${progress}">${line.text}</span>
+                    </div>`;
+            }
+            
+            lyricsContainer.innerHTML = html;
+            console.log('[Lyrics] 歌词渲染完成，显示行数:', endIndex - startIndex + 1);
+        }
+        
+        // 滚动到当前歌词行
+        function scrollToActiveLine() {
+            const activeLine = document.querySelector('.lyrics-line.active');
+            if (activeLine) {
+                activeLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+        
+        // 当前行进度 (0-100)
+        let currentLineProgress = 0;
+        
+        // 更新当前行进度（逐字高亮）
+        function updateCurrentLineProgress(currentTime) {
+            if (currentLineIndex < 0 || currentLineIndex >= currentLyrics.length) return;
+            
+            const currentLine = currentLyrics[currentLineIndex];
+            const nextLine = currentLyrics[currentLineIndex + 1];
+            
+            // currentLine.time 已经是秒，currentTime 也是秒
+            const lineStartTime = currentLine.time;
+            const lineEndTime = nextLine ? nextLine.time : (currentTime + 5);
+            const lineDuration = lineEndTime - lineStartTime;
+            
+            if (lineDuration > 0) {
+                const progress = Math.min(100, Math.max(0, ((currentTime - lineStartTime) / lineDuration) * 100));
+                currentLineProgress = progress;
+                
+                // 直接更新CSS变量，不重新渲染
+                const activeText = document.querySelector('.lyrics-line.active .lyrics-text');
+                if (activeText) {
+                    activeText.style.setProperty('--progress', progress + '%');
+                }
+            }
+        }
+        
+        // 格式化时间为 mm:ss
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        // 锁定/解锁
+        lockBtn.addEventListener('click', () => {
+            isLocked = !isLocked;
+            lockBtn.textContent = isLocked ? '🔒' : '🔓';
+            lockBtn.title = isLocked ? '点击解锁' : '点击锁定';
+            
+            // 通知主进程设置点击穿透
+            ipcRenderer.send('set-lyrics-ignore-mouse', isLocked);
+            
+            // 更新拖动区域
+            document.body.style.webkitAppRegion = isLocked ? 'no-drag' : 'drag';
+        });
+        
+        // 调整字体大小
+        fontSizeBtn.addEventListener('click', () => {
+            fontSizeLevel = (fontSizeLevel + 1) % 3;
+            renderLyrics();
+        });
+        
+        // 关闭窗口
+        closeBtn.addEventListener('click', () => {
+            ipcRenderer.send('hide-lyrics-window');
+        });
+        
+        // ==================== 窗口缩放功能 ====================
+        let isResizing = false;
+        
+        // 监听所有缩放手柄
+        document.querySelectorAll('.resizer').forEach(resizer => {
+            resizer.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const direction = resizer.getAttribute('data-direction');
+                console.log('[Resize] 开始缩放:', direction);
+                isResizing = true;
+                
+                // 通知主进程开始缩放
+                ipcRenderer.send('start-resize', direction);
+            });
+        });
+        
+        // 监听鼠标释放来停止缩放
+        document.addEventListener('mouseup', () => {
+            if (isResizing) {
+                console.log('[Resize] 停止缩放');
+                isResizing = false;
+                ipcRenderer.send('stop-resize');
+            }
+        });
+        
+        // 防止右键菜单
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+    </script>
+</body>
+</html>
